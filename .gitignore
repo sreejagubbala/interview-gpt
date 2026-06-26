@@ -1,4 +1,6 @@
 venv/
 envii/
 __pycache__/
+*.pyc
 .env
+.streamlit/

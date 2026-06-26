@@ -1,18 +1,23 @@
-from groq import Groq
-
-# Replace with your NEW Groq API key
 import os
+from dotenv import load_dotenv
 from groq import Groq
 
-client = Groq(
-    api_key=os.getenv("GROQ_API_KEY")
-)
+load_dotenv()
+
+api_key = os.getenv("GROQ_API_KEY")
+
+if not api_key:
+    raise ValueError(
+        "GROQ_API_KEY is missing. Add it to your .env file."
+    )
+
+client = Groq(api_key=api_key)
 
 
 def evaluate_answer(question, answer):
 
     prompt = f"""
-You are a Senior Technical Interviewer.
+You are an AI interview evaluator.
 
 Interview Question:
 {question}
@@ -20,72 +25,31 @@ Interview Question:
 Candidate Answer:
 {answer}
 
-Evaluate the answer and provide:
+Evaluate the candidate's answer based on:
 
-1. Technical Score (out of 10)
-2. Communication Score (out of 10)
-3. Strengths
-4. Weaknesses
-5. Missing Concepts
-6. Improved Answer
-7. Final Recommendation
+1. Technical Accuracy
+2. Relevance
+3. Clarity
+4. Completeness
 
-Provide detailed feedback.
+Provide:
+
+- Overall Score out of 100
+- Strengths
+- Areas for Improvement
+- Detailed Feedback
+- Suggested Better Answer
 """
 
     response = client.chat.completions.create(
         model="llama-3.3-70b-versatile",
         messages=[
             {
-                "role": "system",
-                "content": """
-You are an expert interviewer specializing in:
-
-- Python
-- SQL
-- Machine Learning
-- Deep Learning
-- NLP
-- Generative AI
-- RAG
-- LangChain
-
-Provide professional interview feedback.
-"""
-            },
-            {
                 "role": "user",
                 "content": prompt
             }
         ],
-        temperature=0.2,
-        max_tokens=1500
+        temperature=0.3
     )
 
     return response.choices[0].message.content
-
-
-if __name__ == "__main__":
-
-    print("=" * 70)
-    print("INTERVIEW ANSWER EVALUATOR")
-    print("=" * 70)
-
-    question = input(
-        "\nEnter Interview Question:\n\n"
-    )
-
-    answer = input(
-        "\nEnter Candidate Answer:\n\n"
-    )
-
-    result = evaluate_answer(
-        question,
-        answer
-    )
-
-    print("\n")
-    print("=" * 70)
-    print("INTERVIEW EVALUATION REPORT")
-    print("=" * 70)
-    print(result)
