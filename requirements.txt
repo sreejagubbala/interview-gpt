@@ -1,14 +1,15 @@
-streamlit
-pdfplumber
-langchain
-langchain-community
-langchain-text-splitters
-chromadb
-sentence-transformers
-pypdf
-groq
-pandas
-torch
-torchvision
-transformers
-python-dotenv
+streamlit>=1.41,<2
+pdfplumber>=0.11
+python-docx>=1.1
+groq>=0.11
+python-dotenv>=1.0
+pypdf>=5.0
+
+# Optional: semantic search with Chroma. Not installed by default so the app
+# fits in 1 GB RAM hosts (Streamlit Community Cloud). Without these packages
+# rag.py uses the built-in keyword retriever.
+# langchain>=0.3
+# langchain-community>=0.3
+# langchain-huggingface>=0.1
+# chromadb>=0.5
+# sentence-transformers>=3.0

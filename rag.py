@@ -1,306 +1,614 @@
-# rag.py
+"""Retrieval-Augmented Generation over the interview question bank.
 
-import re
+The question bank is the PDF that ships with the app. Retrieval uses Chroma +
+sentence-transformer embeddings when those packages are available. If they are
+not, the app falls back to a light keyword retriever, so the UI still works on
+small hosting plans.
+"""
+
 import random
-
-from langchain_community.document_loaders import PyPDFLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_community.vectorstores import Chroma
-from langchain_community.embeddings import HuggingFaceEmbeddings
+import re
+from dataclasses import dataclass, field
 
 
 # ---------------------------------------------------------
-# CREATE VECTOR STORE
+# SECTION HEADINGS IN THE QUESTION PDF
 # ---------------------------------------------------------
 
-def create_vector_store(pdf_file):
+TOPIC_HEADINGS = {
+    "python": "Python",
+    "sql": "SQL",
+    "pandas": "Pandas",
+    "numpy": "NumPy",
+    "machine learning": "Machine Learning",
+    "statistics": "Statistics",
+    "deep learning": "Deep Learning",
+    "natural language processing": "NLP",
+    "nlp": "NLP",
+    "generative ai": "Generative AI",
+    "prompt engineering": "Prompt Engineering",
+    "rag": "RAG",
+    "langchain": "LangChain",
+    "chromadb": "ChromaDB",
+    "vector databases": "Vector Databases",
+    "fastapi": "FastAPI",
+    "streamlit": "Streamlit",
+    "docker": "Docker",
+    "git & github": "Git & GitHub",
+    "linux": "Linux",
+    "aws basics": "AWS",
+    "dbms": "DBMS",
+    "object-oriented programming": "OOP",
+    "oop": "OOP",
+    "operating systems": "Operating Systems",
+    "computer networks": "Computer Networks",
+    "system design basics": "System Design",
+    "data structures": "Data Structures",
+    "algorithms": "Algorithms",
+    "coding & problem solving": "Problem Solving",
+    "hr & behavioral interview questions": "Behavioral",
+    "project-based questions": "Projects",
+}
 
-    loader = PyPDFLoader(pdf_file)
-    docs = loader.load()
+PART_TOPICS = {
+    1: "Python & SQL",
+    2: "Data & ML",
+    3: "Generative AI",
+    4: "Tools & Cloud",
+    5: "CS Fundamentals",
+    6: "DSA & Behavioral",
+}
 
-    splitter = RecursiveCharacterTextSplitter(
-        chunk_size=700,
-        chunk_overlap=100
-    )
+QUESTION_STARTERS = (
+    "what",
+    "why",
+    "how",
+    "explain",
+    "describe",
+    "difference",
+    "define",
+    "when",
+    "which",
+    "can you",
+    "have you",
+    "tell me",
+    "walk me",
+    "walk through",
+)
 
-    chunks = splitter.split_documents(docs)
-
-    embeddings = HuggingFaceEmbeddings(
-        model_name="sentence-transformers/all-MiniLM-L6-v2"
-    )
-
-    vectordb = Chroma.from_documents(
-        documents=chunks,
-        embedding=embeddings
-    )
-
-    return vectordb
+# Keyword hints used to match questions to a target role.
+ROLE_KEYWORDS = {
+    "Data Scientist": [
+        "machine learning", "statistics", "python", "pandas", "numpy",
+        "model", "feature", "regression", "classification", "sql",
+    ],
+    "ML Engineer": [
+        "machine learning", "deep learning", "python", "docker", "fastapi",
+        "model", "deploy", "pipeline", "mlops", "tensorflow", "pytorch",
+    ],
+    "Data Analyst": [
+        "sql", "pandas", "excel", "statistics", "dashboard", "tableau",
+        "power bi", "data cleaning", "python",
+    ],
+    "AI / GenAI Engineer": [
+        "rag", "langchain", "llm", "prompt", "vector", "embedding",
+        "chromadb", "generative ai", "python",
+    ],
+    "Software Engineer": [
+        "oop", "data structures", "algorithms", "dbms", "operating systems",
+        "networks", "system design", "python", "git",
+    ],
+    "General": [],
+}
 
 
 # ---------------------------------------------------------
-# EXTRACT QUESTIONS FROM RETRIEVED DOCUMENT
+# DATA TYPES
 # ---------------------------------------------------------
 
-def extract_questions(text):
+@dataclass
+class Document:
+    page_content: str
+    metadata: dict = field(default_factory=dict)
 
-    questions = []
 
-    # Normalize line breaks
-    text = text.replace("\r", "\n")
+def _normalize(text):
+    return re.sub(r"\s+", " ", str(text)).strip().lower()
 
-    # Remove excessive spaces
-    lines = [
-        line.strip()
-        for line in text.split("\n")
-        if line.strip()
-    ]
+
+def _canonical_topic(line):
+    """Return the section name if the line is a section heading."""
+
+    clean = re.sub(r"^\s*(?:\d+[\.\)]|[-•*])\s*", "", line).strip()
+
+    clean = re.sub(r"\s+", " ", clean).lower()
+
+    return TOPIC_HEADINGS.get(clean)
+
+
+def _part_topic(line):
+    """Return the section label for a 'Part 1 - ...' heading."""
+
+    clean = re.sub(r"^\s*(?:\d+[\.\)]|[-\u2022*])\s*", "", line).strip()
+
+    match = re.match(r"^part\s+(\d+)\b", clean, re.IGNORECASE)
+
+    if match:
+        return PART_TOPICS.get(int(match.group(1)), "General")
+
+    return None
+
+
+def _infer_topic(question, fallback="General"):
+    """Pick the most specific topic that the question text mentions."""
+
+    lower = question.lower()
+
+    best = None
+
+    for key, display in TOPIC_HEADINGS.items():
+
+        if len(key) < 3:
+            continue
+
+        pattern = r"(?<![a-z0-9])" + re.escape(key) + r"(?![a-z0-9])"
+
+        if re.search(pattern, lower):
+
+            if best is None or len(key) > len(best[0]):
+                best = (key, display)
+
+    return best[1] if best else fallback
+
+
+def _merge_wrapped_lines(lines):
+    """Join questions that the PDF wrapped onto a second line."""
+
+    merged = []
 
     for line in lines:
 
-        # Remove bullet/numbering
-        clean = re.sub(
-            r"^\s*(?:\d+[\.\)]|[-•*])\s*",
-            "",
-            line
-        ).strip()
+        line = line.strip()
 
-        if not clean:
+        if not line:
             continue
 
-        # Ignore obvious headings
-        lower = clean.lower()
+        if (
+            merged
+            and not merged[-1].endswith(("?", ".", ":"))
+            and line[0].islower()
+        ):
 
-        if lower in [
-            "python",
-            "sql",
-            "pandas",
-            "numpy",
-            "machine learning",
-            "statistics",
-            "deep learning",
-            "natural language processing",
-            "nlp",
-            "generative ai",
-            "prompt engineering",
-            "rag",
-            "langchain",
-            "chromadb",
-            "vector databases",
-            "fastapi",
-            "streamlit",
-            "docker",
-            "git & github",
-            "linux",
-            "aws basics",
-            "dbms",
-            "object-oriented programming",
-            "oop",
-            "operating systems",
-            "computer networks",
-            "system design basics",
-            "data structures",
-            "algorithms",
-            "coding & problem solving",
-            "hr & behavioral interview questions",
-            "project-based questions"
-        ]:
-            continue
-
-        # A real question normally contains ?
-        if "?" in clean:
-
-            # If a retrieved chunk contains multiple questions,
-            # separate them.
-            parts = re.split(r"(?<=\?)\s+", clean)
-
-            for part in parts:
-
-                part = part.strip()
-
-                if len(part) > 15 and "?" in part:
-                    questions.append(part)
+            merged[-1] = merged[-1] + " " + line
 
         else:
 
-            # Handle question-bank lines that don't end in ?
-            # Example:
-            # "NumPy interview question 3."
-            if len(clean) > 15:
+            merged.append(line)
 
-                # Avoid sentences that clearly aren't questions
-                question_keywords = [
-                    "what",
-                    "why",
-                    "how",
-                    "explain",
-                    "describe",
-                    "difference",
-                    "define",
-                    "when",
-                    "which",
-                    "can you",
-                    "have you",
-                    "tell me"
-                ]
-
-                if any(
-                    clean.lower().startswith(keyword)
-                    for keyword in question_keywords
-                ):
-                    questions.append(clean + "?")
+    return merged
 
 
-    # Remove duplicates
-    unique_questions = []
+def _questions_from_line(line):
+    """Split one line of the PDF into question strings."""
+
+    clean = re.sub(r"^\s*(?:\d+[\.\)]|[-•*])\s*", "", line).strip()
+
+    clean = re.sub(r"^\d+[\.\)]\s*", "", clean)
+
+    if len(clean) < 15:
+        return []
+
+    if "?" in clean:
+
+        parts = re.split(r"(?<=\?)\s+", clean)
+
+        return [
+            part.strip()
+            for part in parts
+            if len(part.strip()) > 15 and "?" in part
+        ]
+
+    lower = clean.lower()
+
+    if lower.startswith(QUESTION_STARTERS):
+
+        return [clean.rstrip(".") + "?"]
+
+    return []
+
+
+def _parse_question_bank(text):
+
+    bank = []
 
     seen = set()
 
-    for question in questions:
+    topic = "General"
 
-        question = question.strip()
+    lines = _merge_wrapped_lines(
+        text.replace("\r", "\n").split("\n")
+    )
 
-        # Clean numbering accidentally left inside
-        question = re.sub(
-            r"^\d+[\.\)]\s*",
-            "",
-            question
-        )
+    for line in lines:
 
-        # Remove duplicate spaces
-        question = re.sub(
-            r"\s+",
-            " ",
-            question
-        )
+        if line.lower().startswith("ai interview coach"):
+            continue
 
-        key = question.lower()
+        heading = _canonical_topic(line)
 
-        if key not in seen:
-            seen.add(key)
-            unique_questions.append(question)
+        if heading:
+            topic = heading
+            continue
 
-    return unique_questions
+        part_topic = _part_topic(line)
+
+        if part_topic:
+            topic = part_topic
+            continue
+
+        for question in _questions_from_line(line):
+
+            question = re.sub(r"\s+", " ", question).strip()
+
+            key = _normalize(question)
+
+            if key not in seen:
+
+                seen.add(key)
+
+                bank.append(
+                    {
+                        "question": question,
+                        "topic": _infer_topic(question, topic),
+                    }
+                )
+
+    return bank
 
 
 # ---------------------------------------------------------
-# PERSONALIZED QUESTION GENERATION
+# PDF READING
 # ---------------------------------------------------------
 
-def generate_question(vectordb, skills):
+def _read_pdf_text(pdf_path):
 
-    # -----------------------------------------------------
-    # Build personalized RAG query
-    # -----------------------------------------------------
+    try:
 
-    if skills:
+        import pdfplumber
 
-        skill_text = ", ".join(skills)
+        with pdfplumber.open(pdf_path) as pdf:
 
-        query = (
-            "technical interview question for a candidate with "
-            f"skills in {skill_text}. "
-            "Retrieve questions specifically relevant to these skills."
+            pages = [
+                page.extract_text() or ""
+                for page in pdf.pages
+            ]
+
+        return "\n".join(pages)
+
+    except ImportError:
+
+        from pypdf import PdfReader
+
+        reader = PdfReader(str(pdf_path))
+
+        return "\n".join(
+            page.extract_text() or ""
+            for page in reader.pages
         )
+
+
+def extract_questions(text):
+    """Extract question strings from raw text (kept for compatibility)."""
+
+    return [
+        item["question"]
+        for item in _parse_question_bank(text or "")
+    ]
+
+
+def load_question_bank(pdf_path):
+
+    texts = _read_pdf_text(pdf_path)
+
+    bank = _parse_question_bank(texts)
+
+    if not bank:
+
+        raise ValueError(
+            "No questions were found in the question bank PDF."
+        )
+
+    return bank
+
+
+# ---------------------------------------------------------
+# KEYWORD RETRIEVER (FALLBACK)
+# ---------------------------------------------------------
+
+class KeywordRetriever:
+    """Light retriever used when Chroma or embeddings are unavailable."""
+
+    engine = "keyword"
+
+    def __init__(self, bank):
+
+        self.bank = bank
+
+    def similarity_search(self, query, k=8):
+
+        terms = {
+            term
+            for term in re.findall(r"[a-z0-9+#\.]{2,}", str(query).lower())
+            if term not in {"and", "the", "for", "with", "that", "this", "from"}
+        }
+
+        scored = []
+
+        for entry in self.bank:
+
+            haystack = f"{entry['topic']} {entry['question']}".lower()
+
+            score = sum(1 for term in terms if term in haystack)
+
+            scored.append((score, entry))
+
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+
+        return [
+            Document(
+                page_content=entry["question"],
+                metadata={"topic": entry["topic"]},
+            )
+            for _, entry in scored[:k]
+        ]
+
+
+# ---------------------------------------------------------
+# VECTOR STORE
+# ---------------------------------------------------------
+
+def create_vector_store(pdf_path):
+
+    bank = load_question_bank(pdf_path)
+
+    try:
+
+        from langchain_community.vectorstores import Chroma
+
+        try:
+            from langchain_huggingface import HuggingFaceEmbeddings
+        except ImportError:
+            from langchain_community.embeddings import HuggingFaceEmbeddings
+
+        embeddings = HuggingFaceEmbeddings(
+            model_name="sentence-transformers/all-MiniLM-L6-v2",
+            encode_kwargs={"normalize_embeddings": True},
+        )
+
+        documents = [
+            Document(
+                page_content=f"{entry['topic']}: {entry['question']}",
+                metadata={"topic": entry["topic"]},
+            )
+            for entry in bank
+        ]
+
+        store = Chroma.from_documents(
+            documents=documents,
+            embedding=embeddings,
+        )
+
+        store.bank = bank
+        store.engine = "chroma"
+
+        return store
+
+    except Exception:
+
+        # Missing packages, no internet for the model download, or a
+        # blocked embedding backend: keep the interview usable.
+        return KeywordRetriever(bank)
+
+
+# ---------------------------------------------------------
+# QUESTION SELECTION
+# ---------------------------------------------------------
+
+def _count_hits(text, keywords):
+
+    text = text.lower()
+
+    hits = 0
+
+    for keyword in keywords:
+
+        keyword = str(keyword).lower().strip()
+
+        if not keyword:
+            continue
+
+        pattern = r"(?<![a-z0-9+#])" + re.escape(keyword) + r"(?![a-z0-9+#])"
+
+        if re.search(pattern, text):
+            hits += 1
+
+    return hits
+
+
+def _difficulty_score(question, difficulty):
+
+    lower = question.lower()
+
+    basics = ("what is", "what are", "define", "explain", "describe", "difference between")
+    advanced = ("design", "optimize", "scale", "production", "trade-off", "tradeoff",
+                "implement", "architecture", "debug", "why", "how would you")
+
+    base = len(question) / 120.0
+
+    if difficulty == "Warm-up":
+
+        return (2 if lower.startswith(basics) else 0) - (2 if lower.startswith(advanced) else 0) - base
+
+    if difficulty == "Hard":
+
+        return (2 if any(word in lower for word in advanced) else 0) + base
+
+    return 0.5 - abs(base - 0.6)
+
+
+def generate_question_entry(
+    vectordb,
+    skills=None,
+    role="General",
+    difficulty="Standard",
+    exclude=None,
+    topic=None,
+):
+    """Pick one question and return it with its topic."""
+
+    skills = [skill for skill in (skills or []) if skill]
+
+    excluded = {_normalize(question) for question in (exclude or [])}
+
+    bank = getattr(vectordb, "bank", None)
+
+    if bank:
+
+        pool = list(bank)
 
     else:
 
         query = (
-            "technical interview questions covering Python, SQL, "
-            "data science, machine learning and programming"
+            "technical interview question for a candidate with skills in "
+            + (", ".join(skills) if skills else "Python, SQL and machine learning")
         )
 
+        docs = vectordb.similarity_search(query, k=20)
 
-    # -----------------------------------------------------
-    # Retrieve relevant chunks
-    # -----------------------------------------------------
+        pool = []
 
-    docs = vectordb.similarity_search(
-        query,
-        k=8
-    )
+        for doc in docs:
 
-    if not docs:
-        return "No relevant interview question found."
+            for question in extract_questions(doc.page_content):
 
+                pool.append(
+                    {
+                        "question": question,
+                        "topic": doc.metadata.get("topic", "General"),
+                    }
+                )
 
-    # -----------------------------------------------------
-    # Extract individual questions
-    # -----------------------------------------------------
+    if not pool:
 
-    all_questions = []
+        raise ValueError("The question bank is empty.")
 
-    for doc in docs:
+    candidates = [
+        entry
+        for entry in pool
+        if _normalize(entry["question"]) not in excluded
+    ]
 
-        extracted = extract_questions(
-            doc.page_content
+    if not candidates:
+
+        # Every question has been used: allow repeats instead of failing.
+        candidates = pool
+
+    if topic:
+
+        topic_matches = [
+            entry
+            for entry in candidates
+            if entry["topic"] == topic
+        ]
+
+        candidates = topic_matches or candidates
+
+    role_keywords = ROLE_KEYWORDS.get(role, [])
+
+    skill_keywords = [skill.lower() for skill in skills]
+
+    ranked = []
+
+    for entry in candidates:
+
+        text = f"{entry['topic']} {entry['question']}"
+
+        relevance = (
+            3 * _count_hits(text, skill_keywords)
+            + 2 * _count_hits(text, role_keywords)
         )
 
-        all_questions.extend(extracted)
-
-
-    # -----------------------------------------------------
-    # Remove duplicates
-    # -----------------------------------------------------
-
-    unique_questions = []
-
-    seen = set()
-
-    for question in all_questions:
-
-        key = question.lower().strip()
-
-        if key not in seen:
-            seen.add(key)
-            unique_questions.append(question)
-
-
-    # -----------------------------------------------------
-    # Return ONLY ONE question
-    # -----------------------------------------------------
-
-    if unique_questions:
-
-        return random.choice(
-            unique_questions[:15]
+        score = (
+            relevance
+            + _difficulty_score(entry["question"], difficulty)
+            + random.random()
         )
 
+        ranked.append((score, relevance, entry))
 
-    # -----------------------------------------------------
-    # Fallback
-    # -----------------------------------------------------
+    ranked.sort(key=lambda item: item[0], reverse=True)
 
-    return (
-        "Explain one important concept related to "
-        f"{skills[0] if skills else 'your technical skills'}."
-    )
+    top = ranked[:8]
+
+    shortlist = [entry for _, _, entry in top]
+
+    if skills or role_keywords:
+
+        relevant = [
+            entry
+            for _, relevance, entry in top
+            if relevance > 0
+        ]
+
+        shortlist = relevant or shortlist
+
+    return random.choice(shortlist)
+
+
+def generate_question(
+    vectordb,
+    skills=None,
+    role="General",
+    difficulty="Standard",
+    exclude=None,
+    topic=None,
+):
+    """Pick one question that fits the skills, role and difficulty."""
+
+    return generate_question_entry(
+        vectordb,
+        skills=skills,
+        role=role,
+        difficulty=difficulty,
+        exclude=exclude,
+        topic=topic,
+    )["question"]
 
 
 # ---------------------------------------------------------
-# TEST
+# MANUAL TEST
 # ---------------------------------------------------------
 
 if __name__ == "__main__":
 
-    pdf_file = "Interview_Questions.pdf"
+    store = create_vector_store("Interview_Questions.pdf")
 
-    vectordb = create_vector_store(
-        pdf_file
-    )
+    bank = getattr(store, "bank", [])
 
-    skills = [
-        "Python",
-        "NumPy",
-        "Machine Learning"
-    ]
+    print(f"Engine: {store.engine} | Questions: {len(bank)}")
 
-    for i in range(5):
+    asked = []
 
-        print(
-            generate_question(
-                vectordb,
-                skills
-            )
+    for _ in range(5):
+
+        question = generate_question(
+            store,
+            skills=["Python", "NumPy", "Machine Learning"],
+            role="Data Scientist",
+            difficulty="Standard",
+            exclude=asked,
         )
 
-        print("-" * 60)
+        asked.append(question)
+
+        print("-", question)

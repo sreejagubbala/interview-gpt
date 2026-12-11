@@ -1,6 +1,9 @@
+.venv/
 venv/
 envii/
 __pycache__/
 *.pyc
 .env
-.streamlit/
+.streamlit/secrets.toml
+.chroma/
+*.log

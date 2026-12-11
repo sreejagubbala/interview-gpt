@@ -1,14 +1,19 @@
 # app.py
 
+"""InterviewGPT: an AI interview coach built on RAG, Llama 3.3 and Whisper."""
+
+import html
+import os
+import time
 from pathlib import Path
-import tempfile
 
 import streamlit as st
+from streamlit.components.v1 import html as component_html
 
+from evaluator import DIMENSIONS, evaluate_answer, get_api_key, transcribe_audio
+from rag import create_vector_store, generate_question_entry
 from resume_parser import extract_resume_text
-from skill_extractor import extract_skills
-from rag import create_vector_store, generate_question
-from evaluator import evaluate_answer
+from skill_extractor import extract_skills, group_skills
 
 
 # =========================================================
@@ -16,111 +21,565 @@ from evaluator import evaluate_answer
 # =========================================================
 
 st.set_page_config(
-    page_title="AI Interview Coach",
+    page_title="InterviewGPT — AI Interview Coach",
     page_icon="🎯",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
 
 # =========================================================
-# PROJECT PATHS
+# PATHS AND CONSTANTS
 # =========================================================
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-
 QUESTION_PDF = PROJECT_ROOT / "Interview_Questions.pdf"
+
+ROLES = [
+    "Data Scientist",
+    "ML Engineer",
+    "AI / GenAI Engineer",
+    "Data Analyst",
+    "Software Engineer",
+    "General",
+]
+
+DIFFICULTIES = ["Warm-up", "Standard", "Hard"]
+
+TIME_LIMITS = {"Warm-up": 120, "Standard": 180, "Hard": 240}
 
 
 # =========================================================
-# CUSTOM CSS
+# STYLES
 # =========================================================
 
 st.markdown(
     """
-    <style>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap');
 
-    /* Main background */
-    .stApp {
-        background: #0b1120;
-    }
+:root {
+    --bg: #070b18;
+    --card: rgba(17, 24, 39, 0.62);
+    --border: rgba(148, 163, 184, 0.16);
+    --muted: #94a3b8;
+    --text: #e5e7eb;
+    --indigo: #6366f1;
+    --violet: #a855f7;
+    --cyan: #22d3ee;
+}
 
-    /* Main content width */
-    .block-container {
-        max-width: 1250px;
-        padding-top: 2rem;
-        padding-bottom: 4rem;
-    }
+html, body, [class*="css"] {
+    font-family: 'Inter', system-ui, sans-serif;
+}
 
-    /* Sidebar */
-    section[data-testid="stSidebar"] {
-        background: #111827;
-    }
+.stApp {
+    background:
+        radial-gradient(1100px 560px at 8% -12%, rgba(99, 102, 241, 0.20), transparent 62%),
+        radial-gradient(900px 520px at 102% 0%, rgba(168, 85, 247, 0.16), transparent 58%),
+        radial-gradient(700px 500px at 50% 110%, rgba(34, 211, 238, 0.08), transparent 60%),
+        var(--bg);
+    color: var(--text);
+}
 
-    /* Hero */
-    .hero-box {
-        padding: 2.5rem;
-        border-radius: 24px;
-        background: linear-gradient(
-            135deg,
-            #172554,
-            #1d4ed8
-        );
-        margin-bottom: 2rem;
-        border: 1px solid #334155;
-    }
+#MainMenu, footer, [data-testid="stStatusWidget"], [data-testid="stAppDeployButton"] {
+    visibility: hidden;
+    height: 0;
+}
 
-    /* Cards */
-    .info-card {
-        padding: 1.4rem;
-        border-radius: 18px;
-        background: #111827;
-        border: 1px solid #263449;
-        min-height: 130px;
-    }
+[data-testid="stHeader"] {
+    background: transparent;
+}
 
-    /* Question */
-    .question-box {
-        padding: 1.8rem;
-        border-radius: 18px;
-        background: #111827;
-        border: 1px solid #2563eb;
-        border-left: 5px solid #3b82f6;
-        font-size: 1.15rem;
-        line-height: 1.7;
-    }
+.block-container {
+    max-width: 1180px;
+    padding-top: 1.6rem;
+    padding-bottom: 4rem;
+}
 
-    /* Skill badge */
-    .skill {
-        display: inline-block;
-        padding: 0.4rem 0.8rem;
-        margin: 0.25rem;
-        border-radius: 20px;
-        background: #1e3a8a;
-        color: #dbeafe;
-        border: 1px solid #3b82f6;
-        font-size: 0.9rem;
-    }
+h1, h2, h3, h4 {
+    font-family: 'Sora', 'Inter', sans-serif;
+    letter-spacing: -0.02em;
+}
 
-    /* Section spacing */
-    .section-space {
-        margin-top: 2rem;
-    }
+p, li, label, .stMarkdown {
+    color: var(--text);
+}
 
-    /* Buttons */
-    .stButton > button {
-        border-radius: 10px;
-        font-weight: 600;
-    }
+/* ---------------- Sidebar ---------------- */
+section[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #0a1020 0%, #0c1326 100%);
+    border-right: 1px solid var(--border);
+}
 
-    /* Text area */
-    textarea {
-        border-radius: 12px !important;
-    }
+section[data-testid="stSidebar"] .block-container {
+    padding-top: 1rem;
+}
 
-    </style>
-    """,
-    unsafe_allow_html=True
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 6px;
+}
+
+.brand-mark {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #6366f1, #a855f7);
+    font-size: 1.15rem;
+    box-shadow: 0 8px 24px rgba(99, 102, 241, 0.35);
+}
+
+.brand-name {
+    font-family: 'Sora', sans-serif;
+    font-weight: 700;
+    font-size: 1.12rem;
+    line-height: 1.1;
+}
+
+.brand-sub {
+    color: var(--muted);
+    font-size: 0.76rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* ---------------- Hero ---------------- */
+.hero {
+    position: relative;
+    padding: 46px 46px 40px;
+    border-radius: 28px;
+    background:
+        radial-gradient(700px 260px at 18% 0%, rgba(99, 102, 241, 0.30), transparent 70%),
+        linear-gradient(135deg, rgba(22, 30, 54, 0.95), rgba(13, 19, 36, 0.92));
+    border: 1px solid rgba(129, 140, 248, 0.26);
+    box-shadow: 0 30px 70px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    overflow: hidden;
+    margin-bottom: 1.6rem;
+}
+
+.hero::after {
+    content: "";
+    position: absolute;
+    right: -120px;
+    top: -140px;
+    width: 360px;
+    height: 360px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(168, 85, 247, 0.35), transparent 68%);
+    filter: blur(4px);
+}
+
+.hero-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #c7d2fe;
+    margin-bottom: 18px;
+}
+
+.dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #22d3ee;
+    box-shadow: 0 0 12px #22d3ee;
+}
+
+.hero-title {
+    font-size: clamp(2rem, 4.4vw, 3.25rem);
+    font-weight: 800;
+    line-height: 1.06;
+    margin: 0 0 16px;
+    background: linear-gradient(100deg, #ffffff 10%, #c7d2fe 55%, #d8b4fe 95%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.hero-sub {
+    max-width: 640px;
+    color: #b6c2d9;
+    font-size: 1.02rem;
+    line-height: 1.68;
+    margin: 0 0 24px;
+}
+
+.hero-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    position: relative;
+    z-index: 1;
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(99, 102, 241, 0.14);
+    border: 1px solid rgba(129, 140, 248, 0.28);
+    color: #dbeafe;
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+
+.chip.plain {
+    background: rgba(148, 163, 184, 0.08);
+    border-color: rgba(148, 163, 184, 0.2);
+    color: #cbd5e1;
+}
+
+.chip.skill {
+    background: rgba(34, 211, 238, 0.10);
+    border-color: rgba(34, 211, 238, 0.28);
+    color: #a5f3fc;
+    font-size: 0.8rem;
+}
+
+/* ---------------- Cards ---------------- */
+.glass {
+    padding: 22px 24px;
+    border-radius: 20px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: 0 18px 40px rgba(2, 6, 23, 0.32);
+    backdrop-filter: blur(10px);
+}
+
+.stat-card {
+    padding: 18px 20px;
+    border-radius: 18px;
+    background: linear-gradient(160deg, rgba(26, 35, 60, 0.72), rgba(15, 22, 40, 0.62));
+    border: 1px solid var(--border);
+    min-height: 100px;
+}
+
+.stat-label {
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+}
+
+.stat-value {
+    font-family: 'Sora', sans-serif;
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.stat-hint {
+    color: var(--muted);
+    font-size: 0.8rem;
+    margin-top: 6px;
+}
+
+.section-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'Sora', sans-serif;
+    font-size: 1.22rem;
+    font-weight: 700;
+    margin: 8px 0 6px;
+}
+
+.section-sub {
+    color: var(--muted);
+    font-size: 0.9rem;
+    margin-bottom: 14px;
+}
+
+/* ---------------- Question ---------------- */
+.question-card {
+    position: relative;
+    padding: 30px 32px;
+    border-radius: 22px;
+    background:
+        radial-gradient(600px 200px at 0% 0%, rgba(99, 102, 241, 0.18), transparent 70%),
+        linear-gradient(150deg, rgba(23, 32, 56, 0.95), rgba(13, 19, 36, 0.92));
+    border: 1px solid rgba(129, 140, 248, 0.32);
+    border-left: 4px solid #6366f1;
+    font-size: 1.22rem;
+    line-height: 1.65;
+    color: #f1f5f9;
+    box-shadow: 0 24px 50px rgba(2, 6, 23, 0.4);
+}
+
+.q-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+    color: var(--muted);
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+/* ---------------- Score ring ---------------- */
+.ring-wrap {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    flex-wrap: wrap;
+}
+
+.score-ring {
+    width: 144px;
+    height: 144px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: conic-gradient(var(--ring) calc(var(--pct) * 1%), rgba(148, 163, 184, 0.14) 0);
+    display: grid;
+    place-items: center;
+    position: relative;
+}
+
+.score-ring::before {
+    content: "";
+    position: absolute;
+    inset: 11px;
+    border-radius: 50%;
+    background: #0c1326;
+    border: 1px solid rgba(148, 163, 184, 0.1);
+}
+
+.score-value {
+    position: relative;
+    text-align: center;
+}
+
+.score-number {
+    font-family: 'Sora', sans-serif;
+    font-size: 2.35rem;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.score-caption {
+    color: var(--muted);
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    margin-top: 6px;
+}
+
+.verdict {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+/* ---------------- Meters ---------------- */
+.meter-row {
+    margin-bottom: 14px;
+}
+
+.meter-row:last-child {
+    margin-bottom: 0;
+}
+
+.meter-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.84rem;
+    color: #cbd5e1;
+    margin-bottom: 6px;
+}
+
+.meter-track {
+    height: 9px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.14);
+    overflow: hidden;
+}
+
+.meter-fill {
+    height: 100%;
+    border-radius: 999px;
+    animation: grow 0.7s ease;
+}
+
+@keyframes grow {
+    from { transform: scaleX(0.2); transform-origin: left; }
+    to { transform: scaleX(1); transform-origin: left; }
+}
+
+/* ---------------- Misc ---------------- */
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+}
+
+.two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.list-card ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+}
+
+.list-card li {
+    margin-bottom: 6px;
+    line-height: 1.55;
+    color: #cbd5e1;
+}
+
+.mini-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.14);
+    overflow: hidden;
+}
+
+.tips li {
+    color: #cbd5e1;
+    line-height: 1.6;
+}
+
+/* ---------------- Streamlit widgets ---------------- */
+.stButton > button,
+.stDownloadButton > button {
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(17, 24, 39, 0.7);
+    color: var(--text);
+    font-weight: 600;
+    padding: 0.6rem 1rem;
+    transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.stButton > button:hover,
+.stDownloadButton > button:hover {
+    border-color: rgba(129, 140, 248, 0.6);
+    transform: translateY(-1px);
+    box-shadow: 0 10px 24px rgba(99, 102, 241, 0.18);
+}
+
+.stButton > button[kind="primary"],
+[data-testid="stBaseButton-primary"] {
+    background: linear-gradient(100deg, #6366f1, #a855f7);
+    border: none;
+    color: #ffffff;
+    box-shadow: 0 12px 28px rgba(99, 102, 241, 0.35);
+}
+
+.stButton > button[kind="primary"]:hover,
+[data-testid="stBaseButton-primary"]:hover {
+    box-shadow: 0 16px 34px rgba(168, 85, 247, 0.4);
+}
+
+.stTextArea textarea,
+.stTextInput input {
+    background: rgba(8, 13, 26, 0.85) !important;
+    border: 1px solid rgba(148, 163, 184, 0.22) !important;
+    border-radius: 12px !important;
+    color: var(--text) !important;
+}
+
+.stTextArea textarea:focus,
+.stTextInput input:focus {
+    border-color: rgba(129, 140, 248, 0.7) !important;
+}
+
+[data-testid="stFileUploaderDropzone"] {
+    background: rgba(15, 22, 40, 0.75);
+    border: 1.5px dashed rgba(129, 140, 248, 0.45);
+    border-radius: 16px;
+    padding: 18px;
+}
+
+[data-testid="stFileUploaderDropzone"]:hover {
+    border-color: rgba(168, 85, 247, 0.7);
+}
+
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    gap: 6px;
+    background: rgba(15, 22, 40, 0.7);
+    padding: 5px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    width: fit-content;
+}
+
+[data-testid="stTabs"] button[data-baseweb="tab"] {
+    border-radius: 999px;
+    padding: 8px 18px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+[data-testid="stTabs"] button[aria-selected="true"] {
+    background: linear-gradient(100deg, rgba(99, 102, 241, 0.9), rgba(168, 85, 247, 0.9));
+    color: #ffffff;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+[data-testid="stTabs"] [data-baseweb="tab-border"] {
+    display: none;
+}
+
+[data-testid="stExpander"] details {
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: rgba(15, 22, 40, 0.45);
+}
+
+[data-testid="stMetric"] {
+    background: rgba(17, 24, 39, 0.6);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px 16px;
+}
+
+.stAlert {
+    border-radius: 14px;
+}
+
+hr {
+    border-color: rgba(148, 163, 184, 0.12);
+}
+
+[data-testid="stSidebar"] .stButton > button {
+    font-size: 0.88rem;
+}
+
+@media (max-width: 760px) {
+    .hero { padding: 30px 22px; border-radius: 22px; }
+    .two-col { grid-template-columns: 1fr; }
+    .question-card { padding: 22px; font-size: 1.08rem; }
+    .block-container { padding-left: 1rem; padding-right: 1rem; }
+}
+</style>
+""",
+    unsafe_allow_html=True,
 )
 
 
@@ -131,121 +590,356 @@ st.markdown(
 def initialize_session():
 
     defaults = {
-
+        "profile_ready": False,
         "resume_name": None,
-
         "resume_text": "",
-
         "skills": [],
-
         "vectordb": None,
-
-        "current_question": "",
-
-        "answer": "",
-
-        "evaluation": None,
-
-        "questions_completed": 0,
-
+        "answered": 0,
         "history": [],
-
-        "transcription": ""
-
+        "current_question": "",
+        "question_topic": "General",
+        "question_index": 0,
+        "answer": "",
+        "transcription": "",
+        "evaluation": None,
+        "question_started": 0.0,
+        "elapsed": None,
+        "asked": [],
+        "practice_follow_up": False,
+        "pending_answer": None,
     }
 
     for key, value in defaults.items():
 
         if key not in st.session_state:
-
             st.session_state[key] = value
 
 
 initialize_session()
 
+# Text set by voice transcription is applied before widgets are created.
+if st.session_state.pending_answer is not None:
+    st.session_state.answer_text = st.session_state.pop("pending_answer")
+
 
 # =========================================================
-# HELPER FUNCTIONS
+# CACHED RESOURCES
 # =========================================================
+
+@st.cache_resource(show_spinner=False)
+def load_knowledge_base(pdf_path):
+    return create_vector_store(pdf_path)
+
+
+# =========================================================
+# HELPERS
+# =========================================================
+
+def esc(value):
+    return html.escape(str(value or ""))
+
+
+def score_color(score):
+
+    if score >= 80:
+        return "#34d399"
+    if score >= 60:
+        return "#818cf8"
+    if score >= 40:
+        return "#fbbf24"
+
+    return "#f87171"
+
+
+def tone_for(score):
+
+    if score >= 80:
+        return "Excellent", "#34d399", "rgba(52, 211, 153, 0.12)"
+    if score >= 65:
+        return "Strong", "#a5b4fc", "rgba(129, 140, 248, 0.14)"
+    if score >= 45:
+        return "Developing", "#fbbf24", "rgba(251, 191, 36, 0.12)"
+
+    return "Needs work", "#f87171", "rgba(248, 113, 113, 0.12)"
+
+
+def badge(text, color, background):
+    return (
+        f'<span class="badge" style="color:{color};background:{background};'
+        f'border:1px solid {color}44">{esc(text)}</span>'
+    )
+
+
+def stat_card(label, value, hint=""):
+
+    hint_html = f'<div class="stat-hint">{esc(hint)}</div>' if hint else ""
+
+    return (
+        f'<div class="stat-card">'
+        f'<div class="stat-label">{esc(label)}</div>'
+        f'<div class="stat-value">{esc(value)}</div>'
+        f'{hint_html}'
+        f"</div>"
+    )
+
+
+def format_duration(seconds):
+
+    if not seconds:
+        return "—"
+
+    seconds = int(round(seconds))
+
+    return f"{seconds // 60}m {seconds % 60}s" if seconds >= 60 else f"{seconds}s"
+
 
 def normalize_skills(skills):
 
-    if skills is None:
+    if not skills:
         return []
 
     if isinstance(skills, str):
-
-        skills = [
-            item.strip()
-            for item in skills.split(",")
-            if item.strip()
-        ]
-
-    if not isinstance(
-        skills,
-        (list, tuple, set)
-    ):
-
-        skills = [str(skills)]
+        skills = skills.split(",")
 
     result = []
-
     seen = set()
 
     for skill in skills:
 
         clean = str(skill).strip()
 
-        if not clean:
-            continue
+        if clean and clean.lower() not in seen:
 
-        key = clean.lower()
-
-        if key not in seen:
-
-            seen.add(key)
+            seen.add(clean.lower())
 
             result.append(clean)
 
     return result
 
 
-def display_evaluation(result):
+def skills_html(skills):
 
-    if isinstance(result, dict):
+    grouped = group_skills(skills)
 
-        for heading, value in result.items():
+    blocks = []
 
-            title = (
-                str(heading)
-                .replace("_", " ")
-                .title()
-            )
+    for category, items in grouped.items():
 
-            st.markdown(
-                f"### {title}"
-            )
+        chips = "".join(
+            f'<span class="chip skill">{esc(skill)}</span>'
+            for skill in items
+        )
 
-            st.write(value)
+        blocks.append(
+            f'<div style="margin-bottom:12px">'
+            f'<div class="stat-label" style="margin-bottom:8px">{esc(category)}</div>'
+            f'<div style="display:flex;flex-wrap:wrap;gap:8px">{chips}</div>'
+            f"</div>"
+        )
 
-    else:
-
-        st.markdown(str(result))
+    return "".join(blocks)
 
 
-def reset_interview():
+def meters_html(dimensions):
+
+    rows = []
+
+    for name in DIMENSIONS:
+
+        value = int(dimensions.get(name, 0))
+
+        color = score_color(value)
+
+        rows.append(
+            f'<div class="meter-row">'
+            f'<div class="meter-label"><span>{esc(name)}</span>'
+            f'<span style="color:{color};font-weight:600">{value}</span></div>'
+            f'<div class="meter-track">'
+            f'<div class="meter-fill" style="width:{value}%;'
+            f'background:linear-gradient(90deg,{color}88,{color})"></div>'
+            f"</div></div>"
+        )
+
+    return "".join(rows)
+
+
+def ring_html(score):
+
+    color = score_color(score)
+
+    label, text_color, _ = tone_for(score)
+
+    return (
+        f'<div class="ring-wrap">'
+        f'<div class="score-ring" style="--pct:{score};--ring:{color}">'
+        f'<div class="score-value">'
+        f'<div class="score-number" style="color:{color}">{score}</div>'
+        f'<div class="score-caption">out of 100</div>'
+        f"</div></div>"
+        f'<div><span class="verdict" style="color:{text_color};'
+        f'background:{text_color}1f;border:1px solid {text_color}44">{esc(label)}</span>'
+        f'<div style="color:#cbd5e1;font-size:0.9rem;line-height:1.6">'
+        f"AI evaluation of your last answer</div></div>"
+        f"</div>"
+    )
+
+
+def timer_html(seconds, index):
+
+    return f"""
+    <style>
+        html, body {{ margin: 0; padding: 0; background: transparent; }}
+    </style>
+    <div id="wrap" data-q="{index}" style="
+        display:flex;align-items:center;justify-content:space-between;
+        gap:16px;padding:12px 18px;border-radius:14px;
+        background:rgba(15,22,40,.72);border:1px solid rgba(148,163,184,.18);
+        font-family:Inter,system-ui,sans-serif;color:#cbd5e1;font-size:.84rem;">
+        <div style="display:flex;align-items:center;gap:10px">
+            <span style="width:8px;height:8px;border-radius:50%;background:#818cf8;
+                box-shadow:0 0 10px #818cf8"></span>
+            Suggested answer time
+        </div>
+        <strong id="clock" style="font-size:1.15rem;color:#e5e7eb;
+            font-variant-numeric:tabular-nums;letter-spacing:.04em">--:--</strong>
+    </div>
+    <script>
+        let left = {int(seconds)};
+        const clock = document.getElementById('clock');
+        function paint() {{
+            const m = String(Math.floor(left / 60)).padStart(2, '0');
+            const s = String(left % 60).padStart(2, '0');
+            clock.textContent = m + ':' + s;
+            if (left <= 0) {{
+                clock.textContent = "Time's up";
+                clock.style.color = '#f87171';
+            }}
+        }}
+        paint();
+        const timer = setInterval(() => {{
+            if (left <= 0) {{ clearInterval(timer); return; }}
+            left -= 1;
+            paint();
+        }}, 1000);
+    </script>
+    """
+
+
+def reset_session():
+
+    st.session_state.profile_ready = False
+    st.session_state.resume_name = None
+    st.session_state.resume_text = ""
+    st.session_state.skills = []
+    st.session_state.answered = 0
+    st.session_state.history = []
+    st.session_state.current_question = ""
+    st.session_state.question_topic = "General"
+    st.session_state.question_index = 0
+    st.session_state.transcription = ""
+    st.session_state.evaluation = None
+    st.session_state.elapsed = None
+    st.session_state.asked = []
+    st.session_state.practice_follow_up = False
+
+    st.session_state.pop("answer_text", None)
+
+
+def start_question(question, topic, index, follow_up=False):
+
+    st.session_state.current_question = question
+    st.session_state.question_topic = topic or "General"
+    st.session_state.question_index = index
+    st.session_state.answer = ""
+    st.session_state.transcription = ""
+    st.session_state.evaluation = None
+    st.session_state.elapsed = None
+    st.session_state.practice_follow_up = follow_up
+    st.session_state.question_started = time.time()
+
+    st.session_state.pop("answer_text", None)
+
+
+def clear_question():
 
     st.session_state.current_question = ""
-
-    st.session_state.answer = ""
-
-    st.session_state.evaluation = None
-
     st.session_state.transcription = ""
+    st.session_state.evaluation = None
+    st.session_state.elapsed = None
+    st.session_state.practice_follow_up = False
 
-    st.session_state.history = []
+    st.session_state.pop("answer_text", None)
 
-    st.session_state.questions_completed = 0
+
+def build_report():
+
+    lines = [
+        "# InterviewGPT session report",
+        "",
+        f"- Role: {st.session_state.get('role_select', 'General')}",
+        f"- Difficulty: {st.session_state.get('difficulty_select', 'Standard')}",
+        f"- Questions answered: {st.session_state.answered}",
+    ]
+
+    if st.session_state.history:
+
+        scores = [item["evaluation"]["score"] for item in st.session_state.history]
+
+        lines.append(f"- Average score: {sum(scores) / len(scores):.1f}/100")
+
+    lines.append("")
+
+    for index, item in enumerate(st.session_state.history, start=1):
+
+        evaluation = item["evaluation"]
+
+        lines.extend(
+            [
+                f"## Question {index}",
+                "",
+                f"**Question:** {item['question']}",
+                "",
+                f"**Your answer:** {item['answer']}",
+                "",
+                f"**Score:** {evaluation['score']}/100 ({evaluation['verdict']})",
+                "",
+            ]
+        )
+
+        for name in DIMENSIONS:
+            lines.append(f"- {name}: {evaluation['dimensions'][name]}/100")
+
+        lines.extend(["", "**Feedback:** " + evaluation["feedback"], ""])
+
+        if evaluation["strengths"]:
+            lines.append("**Strengths:** " + "; ".join(evaluation["strengths"]))
+
+        if evaluation["improvements"]:
+            lines.append(
+                "**Improvements:** " + "; ".join(evaluation["improvements"])
+            )
+
+        if evaluation["ideal_answer"]:
+            lines.extend(["", f"**Model answer:** {evaluation['ideal_answer']}"])
+
+        lines.extend(["", "---", ""])
+
+    return "\n".join(lines)
+
+
+def weighted_average_dimensions():
+
+    totals = {name: 0 for name in DIMENSIONS}
+
+    for item in st.session_state.history:
+
+        for name in DIMENSIONS:
+            totals[name] += item["evaluation"]["dimensions"].get(name, 0)
+
+    count = max(len(st.session_state.history), 1)
+
+    return {name: round(value / count) for name, value in totals.items()}
 
 
 # =========================================================
@@ -254,685 +948,807 @@ def reset_interview():
 
 with st.sidebar:
 
-    st.title("🎯 AI Interview Coach")
+    st.markdown(
+        '<div class="brand">'
+        '<div class="brand-mark">🎯</div>'
+        "<div>"
+        '<div class="brand-name">InterviewGPT</div>'
+        '<div class="brand-sub">AI Interview Coach</div>'
+        "</div></div>",
+        unsafe_allow_html=True,
+    )
 
     st.caption(
-        "Personalized interview practice powered by RAG + Generative AI."
+        "Resume-aware mock interviews with instant scoring, model answers "
+        "and voice input."
+    )
+
+    api_ready = bool(get_api_key())
+
+    st.markdown(
+        badge(
+            "Groq connected" if api_ready else "Groq key needed",
+            "#34d399" if api_ready else "#fbbf24",
+            "rgba(52, 211, 153, 0.12)" if api_ready else "rgba(251, 191, 36, 0.12)",
+        ),
+        unsafe_allow_html=True,
+    )
+
+    with st.expander("🔑 API key", expanded=not api_ready):
+
+        st.caption(
+            "A free Groq key powers evaluation, model answers and voice "
+            "transcription."
+        )
+
+        typed_key = st.text_input(
+            "GROQ_API_KEY",
+            type="password",
+            key="groq_key_input",
+            placeholder="gsk_...",
+        )
+
+        if typed_key.strip():
+            os.environ["GROQ_API_KEY"] = typed_key.strip()
+
+        st.link_button(
+            "Get a free key ↗",
+            "https://console.groq.com/keys",
+            use_container_width=True,
+        )
+
+    st.divider()
+
+    st.markdown(
+        '<div class="stat-label">Interview setup</div>',
+        unsafe_allow_html=True,
+    )
+
+    st.selectbox("Target role", ROLES, key="role_select")
+    st.selectbox("Difficulty", DIFFICULTIES, index=1, key="difficulty_select")
+    st.selectbox(
+        "Questions in this session",
+        [3, 5, 8],
+        index=1,
+        key="num_select",
     )
 
     st.divider()
 
-    st.subheader("📊 Interview Progress")
+    total = int(st.session_state.get("num_select", 5))
 
-    progress = min(
-        st.session_state.questions_completed / 5,
-        1.0
+    completed = min(st.session_state.answered, total)
+
+    st.markdown(
+        f'<div class="stat-label">Progress</div>'
+        f'<div style="font-family:Sora;font-size:1.1rem;font-weight:700;'
+        f'margin-bottom:8px">{completed} / {total} questions</div>',
+        unsafe_allow_html=True,
     )
 
-    st.progress(progress)
+    st.progress(completed / total if total else 0)
 
-    st.caption(
-        f"{st.session_state.questions_completed} "
-        "of 5 practice questions completed"
+    if st.session_state.history:
+
+        average = sum(
+            item["evaluation"]["score"]
+            for item in st.session_state.history
+        ) / len(st.session_state.history)
+
+        st.metric("Average score", f"{average:.0f} / 100")
+
+    st.divider()
+
+    st.button(
+        "🔄 Start over",
+        use_container_width=True,
+        on_click=reset_session,
     )
 
-    st.divider()
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-
-        st.metric(
-            "Questions",
-            st.session_state.questions_completed
-        )
-
-    with col2:
-
-        st.metric(
-            "Skills",
-            len(st.session_state.skills)
-        )
-
-    st.divider()
-
-    if st.session_state.resume_text:
-
-        st.success(
-            "✅ Resume Ready"
-        )
-
-    else:
-
-        st.info(
-            "📄 Upload your resume to begin"
-        )
-
-    st.divider()
-
-    if st.button(
-        "🔄 Reset Interview",
-        use_container_width=True
-    ):
-
-        reset_interview()
-
-        st.rerun()
+    st.caption("Built with Streamlit · Chroma · Groq · Whisper")
 
 
 # =========================================================
-# HERO SECTION
+# HERO
 # =========================================================
 
 st.markdown(
     """
-    <div class="hero-box">
-    """,
-    unsafe_allow_html=True
-)
-
-st.markdown(
-    "### ✨ AI-POWERED INTERVIEW PRACTICE"
-)
-
-st.markdown(
-    "# 🎯 Practice smarter. Interview with confidence."
-)
-
-st.markdown(
-    """
-    Upload your resume and receive interview questions
-    personalized to your skills and expertise using
-    Retrieval-Augmented Generation.
-    """
-)
-
-st.markdown(
-    "</div>",
-    unsafe_allow_html=True
+<div class="hero">
+    <div class="hero-eyebrow"><span class="dot"></span> RAG · Llama 3.3 70B · Whisper</div>
+    <h1 class="hero-title">Practice smarter.<br>Walk in ready.</h1>
+    <p class="hero-sub">
+        Upload a resume and InterviewGPT builds a mock interview around your own
+        skills. Get a scored answer, a stronger model answer and the follow-up
+        question an interviewer would really ask.
+    </p>
+    <div class="hero-chips">
+        <span class="chip">📄 Resume-aware questions</span>
+        <span class="chip">🎙️ Voice answers</span>
+        <span class="chip">📊 Scored feedback</span>
+        <span class="chip">🧠 RAG question bank</span>
+        <span class="chip">⬇️ Session report</span>
+    </div>
+</div>
+""",
+    unsafe_allow_html=True,
 )
 
 
 # =========================================================
-# TOP DASHBOARD
-# =========================================================
-
-st.subheader("📌 Interview Dashboard")
-
-c1, c2, c3, c4 = st.columns(4)
-
-with c1:
-
-    if st.session_state.resume_text:
-
-        st.metric(
-            "📄 Resume",
-            "Ready"
-        )
-
-    else:
-
-        st.metric(
-            "📄 Resume",
-            "Waiting"
-        )
-
-
-with c2:
-
-    st.metric(
-        "🧠 Skills Identified",
-        len(st.session_state.skills)
-    )
-
-
-with c3:
-
-    st.metric(
-        "🎯 Questions Completed",
-        st.session_state.questions_completed
-    )
-
-
-with c4:
-
-    st.metric(
-        "⚡ Interview Engine",
-        "RAG"
-    )
-
-
-# =========================================================
-# CHECK QUESTION PDF
+# QUESTION BANK CHECK
 # =========================================================
 
 if not QUESTION_PDF.exists():
 
-    st.error(
-        "Interview_Questions.pdf was not found."
+    st.error("Interview_Questions.pdf was not found in the app folder.")
+
+    st.stop()
+
+try:
+
+    with st.spinner("Loading the question bank..."):
+        vectordb = load_knowledge_base(str(QUESTION_PDF))
+
+except Exception as error:
+
+    st.error(f"Could not load the question bank: {error}")
+    st.stop()
+
+engine_label = "Chroma RAG" if getattr(vectordb, "engine", "") == "chroma" else "Keyword RAG"
+
+
+# =========================================================
+# MISSING KEY NOTICE
+# =========================================================
+
+if not get_api_key():
+
+    st.markdown(
+        '<div class="glass" style="border-color:rgba(251,191,36,.35);'
+        'background:rgba(251,191,36,.07);margin-bottom:1.2rem">'
+        '<strong>Add a Groq API key to unlock scoring.</strong>'
+        '<div style="color:#cbd5e1;font-size:.9rem;line-height:1.6;margin-top:6px">'
+        "Question generation and resume analysis work now. Answer evaluation, "
+        "model answers and voice transcription need the key — paste it in the "
+        "sidebar under <em>API key</em>.</div>"
+        "</div>",
+        unsafe_allow_html=True,
     )
 
-    st.info(
-        "Place Interview_Questions.pdf in the same folder as app.py."
-    )
+
+# =========================================================
+# STEP 1: PROFILE
+# =========================================================
+
+if not st.session_state.profile_ready:
+
+    col1, col2, col3, col4 = st.columns(4, gap="small")
+
+    cards = [
+        ("Resume", "Waiting", "PDF, DOCX or TXT"),
+        ("Skills", "—", "Extracted from your resume"),
+        ("Questions", "0", "Personalized with RAG"),
+        ("Engine", engine_label, "Interview question bank"),
+    ]
+
+    for column, (label, value, hint) in zip(
+        (col1, col2, col3, col4),
+        cards,
+    ):
+        column.markdown(stat_card(label, value, hint), unsafe_allow_html=True)
+
+    st.write("")
+
+    left, right = st.columns([1.35, 1], gap="large")
+
+    with left:
+
+        st.markdown(
+            '<div class="section-title">📄 Upload your resume</div>'
+            '<div class="section-sub">We read the text, detect your skills '
+            "and use them as the retrieval query for the question bank.</div>",
+            unsafe_allow_html=True,
+        )
+
+        uploaded_resume = st.file_uploader(
+            "Drag and drop your resume",
+            type=["pdf", "docx", "txt"],
+            label_visibility="collapsed",
+        )
+
+        if uploaded_resume is not None:
+
+            upload_id = f"{uploaded_resume.name}-{uploaded_resume.size}"
+
+            if upload_id != st.session_state.resume_name:
+
+                try:
+
+                    with st.spinner("Reading your resume..."):
+                        resume_text = extract_resume_text(uploaded_resume)
+                        skills = normalize_skills(extract_skills(resume_text))
+
+                    st.session_state.resume_name = upload_id
+                    st.session_state.resume_text = resume_text
+                    st.session_state.skills = skills
+                    st.session_state.profile_ready = True
+
+                    st.rerun()
+
+                except Exception as error:
+
+                    st.error(f"Could not read this resume. {error}")
+
+        st.caption(
+            "Your resume stays in this session. Nothing is stored on a server."
+        )
+
+        if st.button("Skip the resume and practice generally"):
+            st.session_state.profile_ready = True
+            st.session_state.resume_text = ""
+            st.session_state.skills = []
+            st.session_state.resume_name = "general"
+            st.rerun()
+
+    with right:
+
+        st.markdown(
+            '<div class="section-title">⚡ How it works</div>',
+            unsafe_allow_html=True,
+        )
+
+        steps = [
+            ("01", "Read your resume", "Skills are matched against a 30+ topic bank."),
+            ("02", "Ask a real question", "RAG picks a question for your role and level."),
+            ("03", "Score the answer", "Llama 3.3 grades four dimensions with feedback."),
+            ("04", "Close the gap", "Model answer, follow-up and a session report."),
+        ]
+
+        for number, title, text in steps:
+
+            st.markdown(
+                f'<div class="glass" style="padding:14px 16px;margin-bottom:10px;'
+                f'display:flex;gap:12px;align-items:flex-start">'
+                f'<div style="color:#a5b4fc;font-family:Sora;font-weight:700;'
+                f'font-size:.85rem">{number}</div>'
+                f'<div><div style="font-weight:600;font-size:.9rem;margin-bottom:2px">'
+                f"{esc(title)}</div>"
+                f'<div style="color:#94a3b8;font-size:.82rem;line-height:1.5">'
+                f"{esc(text)}</div></div></div>",
+                unsafe_allow_html=True,
+            )
 
     st.stop()
 
 
 # =========================================================
-# STEP 1 — RESUME
+# DASHBOARD
 # =========================================================
 
-st.divider()
+scores = [
+    item["evaluation"]["score"]
+    for item in st.session_state.history
+]
 
-st.header("1️⃣ Upload Your Resume")
+average_score = round(sum(scores) / len(scores)) if scores else None
 
-uploaded_resume = st.file_uploader(
-    "Upload your resume",
-    type=["pdf", "docx", "txt"],
-    help="Upload your latest resume."
+profile_label = "Ready" if st.session_state.resume_text else "General"
+
+c1, c2, c3, c4 = st.columns(4, gap="small")
+
+c1.markdown(
+    stat_card("Profile", profile_label, f"{len(st.session_state.skills)} skills detected"),
+    unsafe_allow_html=True,
+)
+c2.markdown(
+    stat_card(
+        "Answered",
+        f"{st.session_state.answered}",
+        f"of {int(st.session_state.get('num_select', 5))} this session",
+    ),
+    unsafe_allow_html=True,
+)
+c3.markdown(
+    stat_card(
+        "Average score",
+        f"{average_score}/100" if average_score else "—",
+        "Across this session" if average_score else "Evaluate an answer to start",
+    ),
+    unsafe_allow_html=True,
+)
+c4.markdown(
+    stat_card(
+        st.session_state.get("role_select", "General"),
+        st.session_state.get("difficulty_select", "Standard"),
+        engine_label,
+    ),
+    unsafe_allow_html=True,
 )
 
-
-if uploaded_resume is not None:
-
-    upload_id = (
-        f"{uploaded_resume.name}-"
-        f"{uploaded_resume.size}"
-    )
-
-    if upload_id != st.session_state.resume_name:
-
-        try:
-
-            with st.spinner(
-                "🔍 Analyzing your resume..."
-            ):
-
-                uploaded_resume.seek(0)
-
-                resume_text = extract_resume_text(
-                    uploaded_resume
-                )
-
-                if not resume_text:
-
-                    raise ValueError(
-                        "No readable text was found in the resume."
-                    )
-
-                skills = normalize_skills(
-                    extract_skills(
-                        resume_text
-                    )
-                )
-
-
-            with st.spinner(
-                "📚 Preparing personalized RAG engine..."
-            ):
-
-                vectordb = create_vector_store(
-                    str(QUESTION_PDF)
-                )
-
-
-            st.session_state.resume_name = upload_id
-
-            st.session_state.resume_text = (
-                str(resume_text)
-            )
-
-            st.session_state.skills = skills
-
-            st.session_state.vectordb = vectordb
-
-            st.session_state.current_question = ""
-
-            st.session_state.answer = ""
-
-            st.session_state.evaluation = None
-
-            st.session_state.transcription = ""
-
-            st.success(
-                "✅ Resume analyzed successfully!"
-            )
-
-
-        except Exception as error:
-
-            st.error(
-                f"Unable to process the resume.\n\n{error}"
-            )
+st.write("")
 
 
 # =========================================================
-# RESUME INFORMATION
+# PROFILE SUMMARY
 # =========================================================
 
-if st.session_state.resume_text:
+if st.session_state.skills:
 
     with st.expander(
-        "📄 Preview Resume"
+        f"🧠 Skills from your resume ({len(st.session_state.skills)})",
+        expanded=not st.session_state.history,
     ):
 
-        st.write(
-            st.session_state.resume_text[:3000]
-        )
+        st.markdown(skills_html(st.session_state.skills), unsafe_allow_html=True)
+
+        if st.session_state.resume_text:
+
+            st.caption(f"Resume: {st.session_state.resume_name}")
+
+            with st.expander("Preview resume text"):
+                st.write(st.session_state.resume_text[:3000])
+
+elif st.session_state.resume_text:
+
+    with st.expander("📄 Resume text"):
+        st.write(st.session_state.resume_text[:3000])
 
 
-    # =====================================================
-    # STEP 2 — SKILLS
-    # =====================================================
+# =========================================================
+# COMPLETION STATE
+# =========================================================
 
-    st.header("2️⃣ Your Skills")
+total_questions = int(st.session_state.get("num_select", 5))
 
-    if st.session_state.skills:
+session_complete = (
+    st.session_state.answered >= total_questions
+    and not st.session_state.current_question
+)
 
-        st.write(
-            "The following skills were extracted from your resume "
-            "and used to personalize RAG retrieval:"
-        )
+if session_complete:
 
-        skill_columns = st.columns(4)
+    dimensions = weighted_average_dimensions()
 
-        for index, skill in enumerate(
-            st.session_state.skills
-        ):
+    strongest = max(dimensions, key=dimensions.get)
+    weakest = min(dimensions, key=dimensions.get)
 
-            with skill_columns[
-                index % 4
-            ]:
-
-                st.info(
-                    f"🧠 {skill}"
-                )
-
-    else:
-
-        st.warning(
-            "No specific skills were detected. "
-            "General interview questions will be used."
-        )
-
-
-    # =====================================================
-    # STEP 3 — QUESTION
-    # =====================================================
-
-    st.divider()
-
-    st.header(
-        "3️⃣ Generate Your Personalized Question"
+    st.markdown(
+        f'<div class="glass" style="text-align:center;padding:36px 30px;'
+        f'border-color:rgba(52,211,153,.32);'
+        f'background:radial-gradient(600px 240px at 50% 0%,rgba(52,211,153,.14),'
+        f'rgba(17,24,39,.66));margin-bottom:1.2rem">'
+        f'<div style="font-size:2rem;margin-bottom:10px">🏁</div>'
+        f'<div style="font-family:Sora;font-size:1.6rem;font-weight:700;'
+        f'margin-bottom:8px">Session complete</div>'
+        f'<div style="color:#cbd5e1;font-size:.95rem;line-height:1.7">'
+        f"You answered {st.session_state.answered} questions with an average of "
+        f"<strong style=\"color:{score_color(average_score or 0)}\">{average_score}/100</strong>.<br>"
+        f"Strongest dimension: <strong>{esc(strongest)}</strong> · "
+        f"Focus next on <strong>{esc(weakest)}</strong>."
+        f"</div></div>",
+        unsafe_allow_html=True,
     )
 
-    st.write(
-        "Your resume skills are used as the retrieval query "
-        "to find relevant questions from the interview knowledge base."
+    actions = st.columns([1, 1, 1], gap="small")
+
+    with actions[0]:
+
+        st.download_button(
+            "⬇️ Download session report",
+            data=build_report(),
+            file_name="interviewgpt-report.md",
+            mime="text/markdown",
+            key="download_report_complete",
+        )
+
+    with actions[1]:
+
+        st.button(
+            "Start a new session",
+            type="primary",
+            on_click=reset_session,
+        )
+
+
+# =========================================================
+# GENERATE QUESTION
+# =========================================================
+
+if not st.session_state.current_question and not session_complete:
+
+    st.markdown(
+        '<div class="section-title">🎯 Your next question</div>'
+        '<div class="section-sub">Built from your skills, target role and '
+        "difficulty, using retrieval over the interview question bank.</div>",
+        unsafe_allow_html=True,
     )
+
+    remaining = max(total_questions - st.session_state.answered, 0)
 
     if st.button(
-        "🎯 Generate Interview Question",
+        f"Generate interview question ({remaining} left in this session)",
         type="primary",
-        use_container_width=True
+        use_container_width=True,
     ):
 
         try:
 
-            with st.spinner(
-                "🤖 Finding a question relevant to your skills..."
-            ):
+            with st.spinner("Retrieving a question that fits your profile..."):
 
-                question = generate_question(
-                    st.session_state.vectordb,
-                    st.session_state.skills
+                entry = generate_question_entry(
+                    vectordb,
+                    skills=st.session_state.skills,
+                    role=st.session_state.get("role_select", "General"),
+                    difficulty=st.session_state.get("difficulty_select", "Standard"),
+                    exclude=st.session_state.asked,
                 )
 
-            st.session_state.current_question = (
-                str(question).strip()
+            st.session_state.asked.append(entry["question"])
+
+            start_question(
+                entry["question"],
+                entry.get("topic", "General"),
+                st.session_state.question_index + 1,
             )
-
-            st.session_state.answer = ""
-
-            st.session_state.transcription = ""
-
-            st.session_state.evaluation = None
-
-            st.success(
-                "🎯 Personalized question generated!"
-            )
-
-        except Exception as error:
-
-            st.error(
-                f"Question generation failed: {error}"
-            )
-
-
-    # =====================================================
-    # QUESTION DISPLAY
-    # =====================================================
-
-    if st.session_state.current_question:
-
-        st.divider()
-
-        st.header(
-            "4️⃣ Your Interview Question"
-        )
-
-        st.info(
-            st.session_state.current_question
-        )
-
-        st.caption(
-            "💡 This question was retrieved based on "
-            "the skills identified from your resume."
-        )
-
-
-        # =================================================
-        # STEP 4 — ANSWER
-        # =================================================
-
-        st.header(
-            "5️⃣ Your Answer"
-        )
-
-        st.write(
-            "Choose how you want to answer:"
-        )
-
-
-        answer_tab, voice_tab = st.tabs(
-            [
-                "⌨️ Type Answer",
-                "🎙️ Voice Answer"
-            ]
-        )
-
-
-        # =================================================
-        # TEXT ANSWER
-        # =================================================
-
-        with answer_tab:
-
-            typed_answer = st.text_area(
-                "Write your answer",
-                value=st.session_state.answer,
-                height=220,
-                placeholder=(
-                    "Answer as if you are speaking to an interviewer..."
-                )
-            )
-
-            st.session_state.answer = typed_answer
-
-
-        # =================================================
-        # VOICE ANSWER
-        # =================================================
-
-        with voice_tab:
-
-            st.write(
-                "🎙️ Record your answer and AI will convert "
-                "your speech into text."
-            )
-
-            audio = st.audio_input(
-                "Record your answer"
-            )
-
-            if audio is not None:
-
-                st.audio(
-                    audio
-                )
-
-                if st.button(
-                    "📝 Transcribe Voice Answer"
-                ):
-
-                    try:
-
-                        with st.spinner(
-                            "🎧 Transcribing your answer..."
-                        ):
-
-                            from groq import Groq
-                            import os
-
-                            api_key = os.getenv(
-                                "GROQ_API_KEY"
-                            )
-
-                            if not api_key:
-
-                                st.error(
-                                    "GROQ_API_KEY is not configured."
-                                )
-
-                                st.stop()
-
-
-                            client = Groq(
-                                api_key=api_key
-                            )
-
-                            audio_bytes = (
-                                audio.getvalue()
-                            )
-
-                            transcription = (
-                                client.audio.transcriptions.create(
-                                    file=(
-                                        "answer.wav",
-                                        audio_bytes
-                                    ),
-                                    model="whisper-large-v3-turbo"
-                                )
-                            )
-
-                            text = (
-                                transcription.text
-                            )
-
-
-                        st.session_state.transcription = (
-                            text
-                        )
-
-                        st.session_state.answer = (
-                            text
-                        )
-
-                        st.success(
-                            "✅ Voice answer converted to text!"
-                        )
-
-                    except Exception as error:
-
-                        st.error(
-                            f"Voice transcription failed: {error}"
-                        )
-
-
-            if st.session_state.transcription:
-
-                st.subheader(
-                    "📝 Transcribed Answer"
-                )
-
-                edited_transcription = st.text_area(
-                    "You can edit the transcription before evaluation.",
-                    value=st.session_state.transcription,
-                    height=200
-                )
-
-                st.session_state.answer = (
-                    edited_transcription
-                )
-
-
-        # =================================================
-        # EVALUATE
-        # =================================================
-
-        st.divider()
-
-        if st.session_state.answer.strip():
-
-            if st.button(
-                "📊 Evaluate My Answer",
-                type="primary",
-                use_container_width=True
-            ):
-
-                try:
-
-                    with st.spinner(
-                        "🤖 AI is evaluating your answer..."
-                    ):
-
-                        evaluation = evaluate_answer(
-                            st.session_state.current_question,
-                            st.session_state.answer.strip()
-                        )
-
-                    st.session_state.evaluation = (
-                        evaluation
-                    )
-
-                    st.session_state.questions_completed += 1
-
-                    st.session_state.history.append(
-                        {
-                            "question":
-                                st.session_state.current_question,
-
-                            "answer":
-                                st.session_state.answer.strip(),
-
-                            "evaluation":
-                                evaluation
-                        }
-                    )
-
-                except Exception as error:
-
-                    st.error(
-                        f"Evaluation failed: {error}"
-                    )
-
-        else:
-
-            st.warning(
-                "Please type an answer or record a voice answer first."
-            )
-
-
-        # =================================================
-        # FEEDBACK
-        # =================================================
-
-        if st.session_state.evaluation is not None:
-
-            st.divider()
-
-            st.header(
-                "6️⃣ AI Interview Feedback"
-            )
-
-            display_evaluation(
-                st.session_state.evaluation
-            )
-
-
-        # =================================================
-        # NEXT QUESTION
-        # =================================================
-
-        st.divider()
-
-        if st.button(
-            "➡️ Try Another Question",
-            use_container_width=True
-        ):
-
-            st.session_state.current_question = ""
-
-            st.session_state.answer = ""
-
-            st.session_state.transcription = ""
-
-            st.session_state.evaluation = None
 
             st.rerun()
 
+        except Exception as error:
 
-    # =====================================================
-    # HISTORY
-    # =====================================================
-
-    if st.session_state.history:
-
-        st.divider()
-
-        st.header(
-            "📚 Practice History"
-        )
-
-        for index, item in enumerate(
-            st.session_state.history,
-            start=1
-        ):
-
-            with st.expander(
-                f"Practice {index}"
-            ):
-
-                st.markdown(
-                    "**Question:**"
-                )
-
-                st.write(
-                    item["question"]
-                )
-
-                st.markdown(
-                    "**Your Answer:**"
-                )
-
-                st.write(
-                    item["answer"]
-                )
-
-                st.markdown(
-                    "**AI Feedback:**"
-                )
-
-                display_evaluation(
-                    item["evaluation"]
-                )
+            st.error(f"Question generation failed: {error}")
 
 
-else:
+# =========================================================
+# QUESTION AND ANSWER
+# =========================================================
 
-    st.info(
-        "👆 Upload your resume above to build your personalized interview profile."
+if st.session_state.current_question:
+
+    index = st.session_state.question_index
+
+    st.markdown(
+        f'<div class="q-meta">'
+        f'<span class="chip plain">Question {index}</span>'
+        f'<span class="chip plain">{esc(st.session_state.get("role_select", "General"))}</span>'
+        f'<span class="chip plain">{esc(st.session_state.get("difficulty_select", "Standard"))}</span>'
+        f'<span class="chip plain">{esc(st.session_state.get("question_topic", "General"))}</span>'
+        f"</div>"
+        f'<div class="question-card">{esc(st.session_state.current_question)}</div>',
+        unsafe_allow_html=True,
     )
 
+    st.write("")
+
+    timer_markup = timer_html(
+        TIME_LIMITS.get(
+            st.session_state.get("difficulty_select", "Standard"),
+            180,
+        ),
+        index,
+    )
+
+    if hasattr(st, "iframe"):
+        st.iframe(timer_markup, height=70)
+    else:
+        component_html(timer_markup, height=70)
+
+    # -----------------------------------------------------
+    # ANSWER INPUT
+    # -----------------------------------------------------
+
+    if st.session_state.evaluation is None:
+
+        typed_tab, voice_tab = st.tabs(["⌨️ Type your answer", "🎙️ Voice answer"])
+
+        with typed_tab:
+
+            st.text_area(
+                "Your answer",
+                key="answer_text",
+                height=230,
+                placeholder="Answer as you would speak to an interviewer. "
+                "Structure beats length.",
+                label_visibility="collapsed",
+            )
+
+        with voice_tab:
+
+            st.caption(
+                "Record an answer and Whisper turns it into text you can edit "
+                "before scoring."
+            )
+
+            audio = st.audio_input("Record your answer")
+
+            if audio is not None:
+
+                if st.button("🎙️ Transcribe this recording"):
+
+                    try:
+
+                        with st.spinner("Transcribing with Whisper..."):
+                            text = transcribe_audio(audio.getvalue(), "answer.wav")
+
+                        if text:
+                            st.session_state.pending_answer = text
+                            st.rerun()
+                        else:
+                            st.warning("No speech was detected in the recording.")
+
+                    except Exception as error:
+
+                        st.error(f"Transcription failed: {error}")
+
+        answer = st.session_state.get("answer_text", "")
+
+        words = len(answer.split())
+
+        estimate = round(words / 130 * 60)
+
+        st.caption(
+            f"{words} words · about {estimate}s spoken"
+            if words
+            else "Tip: answer with a claim, then evidence, then the result."
+        )
+
+        with st.expander("💡 Answer framework"):
+
+            st.markdown(
+                """
+<ul class="tips">
+<li><strong>Situation</strong> — one line of context.</li>
+<li><strong>Task</strong> — what you owned.</li>
+<li><strong>Action</strong> — the specific steps you took.</li>
+<li><strong>Result</strong> — a number, a metric or a clear outcome.</li>
+</ul>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        st.write("")
+
+        if not answer.strip():
+
+            st.button(
+                "Evaluate my answer",
+                type="primary",
+                use_container_width=True,
+                disabled=True,
+            )
+
+            st.caption("Write or transcribe an answer to enable scoring.")
+
+        elif st.button(
+            "Evaluate my answer",
+            type="primary",
+            use_container_width=True,
+        ):
+
+            try:
+
+                with st.spinner("Scoring accuracy, relevance, clarity and completeness..."):
+
+                    result = evaluate_answer(
+                        st.session_state.current_question,
+                        answer.strip(),
+                        role=st.session_state.get("role_select", "General"),
+                        difficulty=st.session_state.get("difficulty_select", "Standard"),
+                    )
+
+                st.session_state.evaluation = result
+                st.session_state.answered += 1
+                st.session_state.elapsed = (
+                    time.time() - st.session_state.question_started
+                )
+
+                st.session_state.history.append(
+                    {
+                        "question": st.session_state.current_question,
+                        "answer": answer.strip(),
+                        "evaluation": result,
+                    }
+                )
+
+                st.rerun()
+
+            except Exception as error:
+
+                st.error(f"Evaluation failed: {error}")
+
+    # -----------------------------------------------------
+    # FEEDBACK
+    # -----------------------------------------------------
+
+    else:
+
+        evaluation = st.session_state.evaluation
+
+        left, right = st.columns([1, 1.15], gap="large")
+
+        with left:
+
+            st.markdown(
+                f'<div class="glass">{ring_html(evaluation["score"])}</div>',
+                unsafe_allow_html=True,
+            )
+
+            st.caption(
+                f"Answered in {format_duration(st.session_state.elapsed)} · "
+                f"{evaluation.get('answer_words', 0)} words"
+            )
+
+        with right:
+
+            st.markdown(
+                f'<div class="glass">'
+                f'<div class="stat-label" style="margin-bottom:14px">Dimension scores</div>'
+                f'{meters_html(evaluation["dimensions"])}'
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+
+        st.write("")
+
+        strengths = "".join(
+            f"<li>{esc(item)}</li>"
+            for item in evaluation["strengths"]
+        ) or "<li>No clear strengths noted.</li>"
+
+        improvements = "".join(
+            f"<li>{esc(item)}</li>"
+            for item in evaluation["improvements"]
+        ) or "<li>No clear gaps noted.</li>"
+
+        st.markdown(
+            f'<div class="two-col">'
+            f'<div class="glass list-card">'
+            f'<div style="color:#34d399;font-weight:600;font-size:.9rem">✓ What worked</div>'
+            f"<ul>{strengths}</ul></div>"
+            f'<div class="glass list-card">'
+            f'<div style="color:#fbbf24;font-weight:600;font-size:.9rem">↑ What to improve</div>'
+            f"<ul>{improvements}</ul></div>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+
+        if evaluation["feedback"]:
+
+            st.markdown(
+                f'<div class="glass" style="margin-top:16px">'
+                f'<div class="stat-label" style="margin-bottom:8px">Coach feedback</div>'
+                f'<div style="line-height:1.75;color:#cbd5e1">'
+                f'{esc(evaluation["feedback"])}</div></div>',
+                unsafe_allow_html=True,
+            )
+
+        with st.expander("📝 Model answer"):
+            st.write(evaluation["ideal_answer"] or "No model answer returned.")
+
+        if evaluation["follow_up"]:
+
+            st.markdown(
+                f'<div class="glass" style="margin-top:12px;'
+                f'border-color:rgba(34,211,238,.3)">'
+                f'<div class="stat-label" style="margin-bottom:6px">'
+                f"Follow-up an interviewer may ask</div>"
+                f'<div style="line-height:1.6;color:#e2e8f0">'
+                f'{esc(evaluation["follow_up"])}</div></div>',
+                unsafe_allow_html=True,
+            )
+
+            st.button(
+                "🧠 Drill into this follow-up",
+                on_click=start_question,
+                args=(
+                    evaluation["follow_up"],
+                    "Follow-up",
+                    st.session_state.question_index + 1,
+                    True,
+                ),
+            )
+
+        st.write("")
+
+        st.button(
+            "Next question →",
+            type="primary",
+            use_container_width=True,
+            on_click=clear_question,
+        )
+
 
 # =========================================================
-# FOOTER
+# SESSION INSIGHTS
 # =========================================================
 
-st.divider()
+if st.session_state.history:
 
-st.caption(
-    "🎯 AI Interview Coach • Resume Analysis • "
-    "Skill-Based RAG • Groq • Voice Interview Practice"
-)
+    st.divider()
+
+    st.markdown(
+        '<div class="section-title">📊 Session insights</div>',
+        unsafe_allow_html=True,
+    )
+
+    scores = [
+        item["evaluation"]["score"]
+        for item in st.session_state.history
+    ]
+
+    average = round(sum(scores) / len(scores))
+
+    dimensions = weighted_average_dimensions()
+
+    weakest = min(dimensions, key=dimensions.get)
+
+    left, right = st.columns([1.2, 1], gap="large")
+
+    with left:
+
+        bars = []
+
+        for number, score in enumerate(scores, start=1):
+
+            color = score_color(score)
+
+            bars.append(
+                f'<div style="display:flex;align-items:center;gap:12px;'
+                f'margin-bottom:10px">'
+                f'<div style="color:#94a3b8;font-size:.8rem;width:24px">Q{number}</div>'
+                f'<div class="mini-bar" style="flex:1">'
+                f'<div style="height:100%;width:{score}%;border-radius:999px;'
+                f'background:linear-gradient(90deg,{color}88,{color})"></div></div>'
+                f'<div style="color:{color};font-weight:600;font-size:.85rem;'
+                f'width:34px;text-align:right">{score}</div></div>'
+            )
+
+        st.markdown(
+            f'<div class="glass">'
+            f'<div class="stat-label" style="margin-bottom:12px">'
+            f"Score trend · average {average}/100</div>"
+            + "".join(bars)
+            + "</div>",
+            unsafe_allow_html=True,
+        )
+
+    with right:
+
+        st.markdown(
+            f'<div class="glass">'
+            f'<div class="stat-label" style="margin-bottom:12px">Dimension averages</div>'
+            f"{meters_html(dimensions)}"
+            f'<div style="color:#94a3b8;font-size:.82rem;margin-top:12px">'
+            f"Biggest growth area: <strong style=\"color:#fbbf24\">{esc(weakest)}</strong>"
+            f"</div></div>",
+            unsafe_allow_html=True,
+        )
+
+    st.write("")
+
+    for number, item in enumerate(reversed(st.session_state.history), start=1):
+
+        evaluation = item["evaluation"]
+
+        with st.expander(
+            f"Q{len(st.session_state.history) - number + 1} · "
+            f"{evaluation['score']}/100 · {item['question'][:70]}"
+        ):
+
+            st.markdown(f"**Question:** {item['question']}")
+            st.markdown(f"**Your answer:** {item['answer']}")
+            st.markdown(
+                meters_html(evaluation["dimensions"]),
+                unsafe_allow_html=True,
+            )
+
+            if evaluation["feedback"]:
+                st.markdown(f"**Feedback:** {evaluation['feedback']}")
+
+    st.download_button(
+        "⬇️ Download session report",
+        data=build_report(),
+        file_name="interviewgpt-report.md",
+        mime="text/markdown",
+        key="download_report_insights",
+    )
