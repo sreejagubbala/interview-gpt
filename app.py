@@ -962,10 +962,7 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-    st.caption(
-        "Resume-aware mock interviews with instant scoring, model answers "
-        "and voice input."
-    )
+    st.caption("Mock interviews built from your resume.")
 
     api_ready = bool(get_api_key())
 
@@ -980,10 +977,7 @@ with st.sidebar:
 
     with st.expander("🔑 API key", expanded=not api_ready):
 
-        st.caption(
-            "A free Groq key powers evaluation, model answers and voice "
-            "transcription."
-        )
+        st.caption("Needed for scoring and voice input.")
 
         typed_key = st.text_input(
             "GROQ_API_KEY",
@@ -1011,7 +1005,7 @@ with st.sidebar:
     st.selectbox("Target role", ROLES, key="role_select")
     st.selectbox("Difficulty", DIFFICULTIES, index=1, key="difficulty_select")
     st.selectbox(
-        "Questions in this session",
+        "Questions",
         [3, 5, 8],
         index=1,
         key="num_select",
@@ -1049,7 +1043,7 @@ with st.sidebar:
         on_click=reset_session,
     )
 
-    st.caption("Built with Streamlit · Keyword RAG · Groq · Whisper")
+    st.caption("Streamlit · Groq · Whisper")
 
 
 # =========================================================
@@ -1062,16 +1056,13 @@ st.markdown(
     <div class="hero-eyebrow"><span class="dot"></span> RAG · Llama 3.3 70B · Whisper</div>
     <h1 class="hero-title">Practice smarter.<br>Walk in ready.</h1>
     <p class="hero-sub">
-        Upload a resume and InterviewGPT builds a mock interview around your own
-        skills. Get a scored answer, a stronger model answer and the follow-up
-        question an interviewer would really ask.
+        Upload your resume. Answer real questions. Get a score and a better
+        answer.
     </p>
     <div class="hero-chips">
-        <span class="chip">📄 Resume-aware questions</span>
+        <span class="chip">📄 Resume-aware</span>
         <span class="chip">🎙️ Voice answers</span>
-        <span class="chip">📊 Scored feedback</span>
-        <span class="chip">🧠 RAG question bank</span>
-        <span class="chip">⬇️ Session report</span>
+        <span class="chip">📊 Instant scoring</span>
     </div>
 </div>
 """,
@@ -1113,9 +1104,8 @@ if not get_api_key():
         'background:rgba(251,191,36,.07);margin-bottom:1.2rem">'
         '<strong>Add a Groq API key to unlock scoring.</strong>'
         '<div style="color:#c6dedb;font-size:.9rem;line-height:1.6;margin-top:6px">'
-        "Question generation and resume analysis work now. Answer evaluation, "
-        "model answers and voice transcription need the key — paste it in the "
-        "sidebar under <em>API key</em>.</div>"
+        "Paste your key in the sidebar to score answers and use voice."
+        "</div>"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -1131,9 +1121,9 @@ if not st.session_state.profile_ready:
 
     cards = [
         ("Resume", "Waiting", "PDF, DOCX or TXT"),
-        ("Skills", "—", "Extracted from your resume"),
-        ("Questions", "0", "Personalized with RAG"),
-        ("Engine", engine_label, "Interview question bank"),
+        ("Skills", "—", "From your resume"),
+        ("Questions", "0", "Personalized"),
+        ("Engine", engine_label, "Question bank"),
     ]
 
     for column, (label, value, hint) in zip(
@@ -1150,8 +1140,8 @@ if not st.session_state.profile_ready:
 
         st.markdown(
             '<div class="section-title">📄 Upload your resume</div>'
-            '<div class="section-sub">We read the text, detect your skills '
-            "and use them as the retrieval query for the question bank.</div>",
+            '<div class="section-sub">We find your skills and pick matching '
+            "questions.</div>",
             unsafe_allow_html=True,
         )
 
@@ -1184,11 +1174,9 @@ if not st.session_state.profile_ready:
 
                     st.error(f"Could not read this resume. {error}")
 
-        st.caption(
-            "Your resume stays in this session. Nothing is stored on a server."
-        )
+        st.caption("Nothing is stored on a server.")
 
-        if st.button("Skip the resume and practice generally"):
+        if st.button("Skip resume"):
             st.session_state.profile_ready = True
             st.session_state.resume_text = ""
             st.session_state.skills = []
@@ -1203,23 +1191,28 @@ if not st.session_state.profile_ready:
         )
 
         steps = [
-            ("01", "Read your resume", "Skills are matched against a 30+ topic bank."),
-            ("02", "Ask a real question", "RAG picks a question for your role and level."),
-            ("03", "Score the answer", "Llama 3.3 grades four dimensions with feedback."),
-            ("04", "Close the gap", "Model answer, follow-up and a session report."),
+            ("01", "Read your resume", ""),
+            ("02", "Answer real questions", ""),
+            ("03", "Get scored feedback", ""),
+            ("04", "See the model answer", ""),
         ]
 
         for number, title, text in steps:
 
+            desc_html = (
+                f'<div style="color:#8fadaa;font-size:.82rem;line-height:1.5">'
+                f"{esc(text)}</div>"
+                if text
+                else ""
+            )
+
             st.markdown(
                 f'<div class="glass" style="padding:14px 16px;margin-bottom:10px;'
-                f'display:flex;gap:12px;align-items:flex-start">'
+                f'display:flex;gap:12px;align-items:center">'
                 f'<div style="color:#7dd3fc;font-family:Sora;font-weight:700;'
                 f'font-size:.85rem">{number}</div>'
-                f'<div><div style="font-weight:600;font-size:.9rem;margin-bottom:2px">'
-                f"{esc(title)}</div>"
-                f'<div style="color:#8fadaa;font-size:.82rem;line-height:1.5">'
-                f"{esc(text)}</div></div></div>",
+                f'<div><div style="font-weight:600;font-size:.92rem">'
+                f"{esc(title)}</div>{desc_html}</div></div>",
                 unsafe_allow_html=True,
             )
 
@@ -1363,22 +1356,21 @@ if not st.session_state.current_question and not session_complete:
 
     st.markdown(
         '<div class="section-title">🎯 Your next question</div>'
-        '<div class="section-sub">Built from your skills, target role and '
-        "difficulty, using retrieval over the interview question bank.</div>",
+        '<div class="section-sub">Built from your role, level and skills.</div>',
         unsafe_allow_html=True,
     )
 
     remaining = max(total_questions - st.session_state.answered, 0)
 
     if st.button(
-        f"Generate interview question ({remaining} left in this session)",
+        f"Generate question · {remaining} left",
         type="primary",
         use_container_width=True,
     ):
 
         try:
 
-            with st.spinner("Retrieving a question that fits your profile..."):
+            with st.spinner("Picking your question..."):
 
                 entry = generate_question_entry(
                     vectordb,
@@ -1451,17 +1443,13 @@ if st.session_state.current_question:
                 "Your answer",
                 key="answer_text",
                 height=230,
-                placeholder="Answer as you would speak to an interviewer. "
-                "Structure beats length.",
+                placeholder="Speak to the interviewer.",
                 label_visibility="collapsed",
             )
 
         with voice_tab:
 
-            st.caption(
-                "Record an answer and Whisper turns it into text you can edit "
-                "before scoring."
-            )
+            st.caption("We turn your voice into text.")
 
             audio = st.audio_input("Record your answer")
 
@@ -1493,7 +1481,7 @@ if st.session_state.current_question:
         st.caption(
             f"{words} words · about {estimate}s spoken"
             if words
-            else "Tip: answer with a claim, then evidence, then the result."
+            else "Tip: claim, evidence, result."
         )
 
         with st.expander("💡 Answer framework"):
@@ -1521,7 +1509,7 @@ if st.session_state.current_question:
                 disabled=True,
             )
 
-            st.caption("Write or transcribe an answer to enable scoring.")
+            st.caption("Add an answer to enable scoring.")
 
         elif st.button(
             "Evaluate my answer",
@@ -1620,7 +1608,7 @@ if st.session_state.current_question:
 
             st.markdown(
                 f'<div class="glass" style="margin-top:16px">'
-                f'<div class="stat-label" style="margin-bottom:8px">Coach feedback</div>'
+                f'<div class="stat-label" style="margin-bottom:8px">Feedback</div>'
                 f'<div style="line-height:1.75;color:#c6dedb">'
                 f'{esc(evaluation["feedback"])}</div></div>',
                 unsafe_allow_html=True,
@@ -1635,7 +1623,7 @@ if st.session_state.current_question:
                 f'<div class="glass" style="margin-top:12px;'
                 f'border-color:rgba(34,211,238,.3)">'
                 f'<div class="stat-label" style="margin-bottom:6px">'
-                f"Follow-up an interviewer may ask</div>"
+                f"Follow-up question</div>"
                 f'<div style="line-height:1.6;color:#e2e8f0">'
                 f'{esc(evaluation["follow_up"])}</div></div>',
                 unsafe_allow_html=True,
