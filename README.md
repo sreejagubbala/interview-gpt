@@ -4,7 +4,7 @@ An AI interview coach that reads your resume and runs a mock interview around
 your own skills. Each answer gets a score, a model answer and the follow-up an
 interviewer would ask.
 
-Built with Streamlit, a RAG question bank, Llama 3.3 70B on Groq and Whisper.
+Built with Streamlit, a RAG question bank, GPT OSS 120B on Groq and Whisper.
 
 ## Features
 
