@@ -59,14 +59,14 @@ st.markdown(
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap');
 
 :root {
-    --bg: #070b18;
-    --card: rgba(17, 24, 39, 0.62);
-    --border: rgba(148, 163, 184, 0.16);
-    --muted: #94a3b8;
-    --text: #e5e7eb;
-    --indigo: #6366f1;
-    --violet: #a855f7;
-    --cyan: #22d3ee;
+    --bg: #06181d;
+    --card: rgba(12, 33, 39, 0.62);
+    --border: rgba(140, 180, 176, 0.16);
+    --muted: #8fadaa;
+    --text: #e8f3f0;
+    --teal: #14b8a6;
+    --aqua: #22d3ee;
+    --gold: #fbbf24;
 }
 
 html, body, [class*="css"] {
@@ -75,8 +75,8 @@ html, body, [class*="css"] {
 
 .stApp {
     background:
-        radial-gradient(1100px 560px at 8% -12%, rgba(99, 102, 241, 0.20), transparent 62%),
-        radial-gradient(900px 520px at 102% 0%, rgba(168, 85, 247, 0.16), transparent 58%),
+        radial-gradient(1100px 560px at 8% -12%, rgba(20, 184, 166, 0.20), transparent 62%),
+        radial-gradient(900px 520px at 102% 0%, rgba(34, 211, 238, 0.16), transparent 58%),
         radial-gradient(700px 500px at 50% 110%, rgba(34, 211, 238, 0.08), transparent 60%),
         var(--bg);
     color: var(--text);
@@ -108,7 +108,7 @@ p, li, label, .stMarkdown {
 
 /* ---------------- Sidebar ---------------- */
 section[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #0a1020 0%, #0c1326 100%);
+    background: linear-gradient(180deg, #051a1f 0%, #072025 100%);
     border-right: 1px solid var(--border);
 }
 
@@ -129,9 +129,9 @@ section[data-testid="stSidebar"] .block-container {
     display: grid;
     place-items: center;
     border-radius: 13px;
-    background: linear-gradient(135deg, #6366f1, #a855f7);
+    background: linear-gradient(135deg, #14b8a6, #22d3ee);
     font-size: 1.15rem;
-    box-shadow: 0 8px 24px rgba(99, 102, 241, 0.35);
+    box-shadow: 0 8px 24px rgba(20, 184, 166, 0.35);
 }
 
 .brand-name {
@@ -154,10 +154,13 @@ section[data-testid="stSidebar"] .block-container {
     padding: 46px 46px 40px;
     border-radius: 28px;
     background:
-        radial-gradient(700px 260px at 18% 0%, rgba(99, 102, 241, 0.30), transparent 70%),
-        linear-gradient(135deg, rgba(22, 30, 54, 0.95), rgba(13, 19, 36, 0.92));
-    border: 1px solid rgba(129, 140, 248, 0.26);
-    box-shadow: 0 30px 70px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        radial-gradient(620px 300px at 88% 4%, rgba(34, 211, 238, 0.22), transparent 68%),
+        radial-gradient(560px 300px at 6% 108%, rgba(251, 191, 36, 0.10), transparent 70%),
+        radial-gradient(820px 320px at 16% 0%, rgba(20, 184, 166, 0.34), transparent 72%),
+        linear-gradient(135deg, rgba(11, 43, 49, 0.95), rgba(6, 26, 31, 0.92));
+    border: 1px solid rgba(45, 212, 191, 0.30);
+    box-shadow: 0 30px 70px rgba(2, 6, 23, 0.55), 0 0 0 1px rgba(251, 191, 36, 0.05) inset,
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
     overflow: hidden;
     margin-bottom: 1.6rem;
 }
@@ -170,7 +173,7 @@ section[data-testid="stSidebar"] .block-container {
     width: 360px;
     height: 360px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(168, 85, 247, 0.35), transparent 68%);
+    background: radial-gradient(circle, rgba(34, 211, 238, 0.35), transparent 68%);
     filter: blur(4px);
 }
 
@@ -182,7 +185,7 @@ section[data-testid="stSidebar"] .block-container {
     font-weight: 600;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: #c7d2fe;
+    color: #99f6e4;
     margin-bottom: 18px;
 }
 
@@ -190,8 +193,8 @@ section[data-testid="stSidebar"] .block-container {
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: #22d3ee;
-    box-shadow: 0 0 12px #22d3ee;
+    background: var(--gold);
+    box-shadow: 0 0 12px var(--gold);
 }
 
 .hero-title {
@@ -199,7 +202,7 @@ section[data-testid="stSidebar"] .block-container {
     font-weight: 800;
     line-height: 1.06;
     margin: 0 0 16px;
-    background: linear-gradient(100deg, #ffffff 10%, #c7d2fe 55%, #d8b4fe 95%);
+    background: linear-gradient(100deg, #ffffff 10%, #99f6e4 55%, #fde68a 95%);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -207,7 +210,7 @@ section[data-testid="stSidebar"] .block-container {
 
 .hero-sub {
     max-width: 640px;
-    color: #b6c2d9;
+    color: #a9c6c2;
     font-size: 1.02rem;
     line-height: 1.68;
     margin: 0 0 24px;
@@ -227,23 +230,23 @@ section[data-testid="stSidebar"] .block-container {
     gap: 6px;
     padding: 6px 12px;
     border-radius: 999px;
-    background: rgba(99, 102, 241, 0.14);
-    border: 1px solid rgba(129, 140, 248, 0.28);
-    color: #dbeafe;
+    background: rgba(20, 184, 166, 0.14);
+    border: 1px solid rgba(45, 212, 191, 0.28);
+    color: #ccfbf1;
     font-size: 0.78rem;
     font-weight: 500;
 }
 
 .chip.plain {
-    background: rgba(148, 163, 184, 0.08);
-    border-color: rgba(148, 163, 184, 0.2);
-    color: #cbd5e1;
+    background: rgba(140, 180, 176, 0.08);
+    border-color: rgba(140, 180, 176, 0.2);
+    color: #c6dedb;
 }
 
 .chip.skill {
-    background: rgba(34, 211, 238, 0.10);
-    border-color: rgba(34, 211, 238, 0.28);
-    color: #a5f3fc;
+    background: rgba(251, 191, 36, 0.10);
+    border-color: rgba(251, 191, 36, 0.32);
+    color: #fde68a;
     font-size: 0.8rem;
 }
 
@@ -260,7 +263,7 @@ section[data-testid="stSidebar"] .block-container {
 .stat-card {
     padding: 18px 20px;
     border-radius: 18px;
-    background: linear-gradient(160deg, rgba(26, 35, 60, 0.72), rgba(15, 22, 40, 0.62));
+    background: linear-gradient(160deg, rgba(16, 48, 52, 0.72), rgba(9, 30, 35, 0.62));
     border: 1px solid var(--border);
     min-height: 100px;
 }
@@ -309,10 +312,10 @@ section[data-testid="stSidebar"] .block-container {
     padding: 30px 32px;
     border-radius: 22px;
     background:
-        radial-gradient(600px 200px at 0% 0%, rgba(99, 102, 241, 0.18), transparent 70%),
-        linear-gradient(150deg, rgba(23, 32, 56, 0.95), rgba(13, 19, 36, 0.92));
-    border: 1px solid rgba(129, 140, 248, 0.32);
-    border-left: 4px solid #6366f1;
+        radial-gradient(600px 200px at 0% 0%, rgba(20, 184, 166, 0.18), transparent 70%),
+        linear-gradient(150deg, rgba(12, 45, 51, 0.95), rgba(6, 26, 31, 0.92));
+    border: 1px solid rgba(45, 212, 191, 0.32);
+    border-left: 4px solid #14b8a6;
     font-size: 1.22rem;
     line-height: 1.65;
     color: #f1f5f9;
@@ -344,7 +347,7 @@ section[data-testid="stSidebar"] .block-container {
     height: 144px;
     flex: 0 0 auto;
     border-radius: 50%;
-    background: conic-gradient(var(--ring) calc(var(--pct) * 1%), rgba(148, 163, 184, 0.14) 0);
+    background: conic-gradient(var(--ring) calc(var(--pct) * 1%), rgba(140, 180, 176, 0.14) 0);
     display: grid;
     place-items: center;
     position: relative;
@@ -355,8 +358,8 @@ section[data-testid="stSidebar"] .block-container {
     position: absolute;
     inset: 11px;
     border-radius: 50%;
-    background: #0c1326;
-    border: 1px solid rgba(148, 163, 184, 0.1);
+    background: #072025;
+    border: 1px solid rgba(140, 180, 176, 0.1);
 }
 
 .score-value {
@@ -401,14 +404,14 @@ section[data-testid="stSidebar"] .block-container {
     display: flex;
     justify-content: space-between;
     font-size: 0.84rem;
-    color: #cbd5e1;
+    color: #c6dedb;
     margin-bottom: 6px;
 }
 
 .meter-track {
     height: 9px;
     border-radius: 999px;
-    background: rgba(148, 163, 184, 0.14);
+    background: rgba(140, 180, 176, 0.14);
     overflow: hidden;
 }
 
@@ -448,18 +451,18 @@ section[data-testid="stSidebar"] .block-container {
 .list-card li {
     margin-bottom: 6px;
     line-height: 1.55;
-    color: #cbd5e1;
+    color: #c6dedb;
 }
 
 .mini-bar {
     height: 8px;
     border-radius: 999px;
-    background: rgba(148, 163, 184, 0.14);
+    background: rgba(140, 180, 176, 0.14);
     overflow: hidden;
 }
 
 .tips li {
-    color: #cbd5e1;
+    color: #c6dedb;
     line-height: 1.6;
 }
 
@@ -468,8 +471,8 @@ section[data-testid="stSidebar"] .block-container {
 .stDownloadButton > button {
     width: 100%;
     border-radius: 12px;
-    border: 1px solid rgba(148, 163, 184, 0.24);
-    background: rgba(17, 24, 39, 0.7);
+    border: 1px solid rgba(140, 180, 176, 0.24);
+    background: rgba(12, 33, 39, 0.7);
     color: var(--text);
     font-weight: 600;
     padding: 0.6rem 1rem;
@@ -478,51 +481,52 @@ section[data-testid="stSidebar"] .block-container {
 
 .stButton > button:hover,
 .stDownloadButton > button:hover {
-    border-color: rgba(129, 140, 248, 0.6);
+    border-color: rgba(45, 212, 191, 0.6);
     transform: translateY(-1px);
-    box-shadow: 0 10px 24px rgba(99, 102, 241, 0.18);
+    box-shadow: 0 10px 24px rgba(20, 184, 166, 0.18);
 }
 
 .stButton > button[kind="primary"],
 [data-testid="stBaseButton-primary"] {
-    background: linear-gradient(100deg, #6366f1, #a855f7);
+    background: linear-gradient(100deg, #14b8a6, #22d3ee);
     border: none;
     color: #ffffff;
-    box-shadow: 0 12px 28px rgba(99, 102, 241, 0.35);
+    box-shadow: 0 12px 28px rgba(20, 184, 166, 0.35);
 }
 
 .stButton > button[kind="primary"]:hover,
 [data-testid="stBaseButton-primary"]:hover {
-    box-shadow: 0 16px 34px rgba(168, 85, 247, 0.4);
+    box-shadow: 0 16px 34px rgba(34, 211, 238, 0.4);
 }
 
 .stTextArea textarea,
 .stTextInput input {
-    background: rgba(8, 13, 26, 0.85) !important;
-    border: 1px solid rgba(148, 163, 184, 0.22) !important;
+    background: rgba(5, 22, 26, 0.85) !important;
+    border: 1px solid rgba(140, 180, 176, 0.22) !important;
     border-radius: 12px !important;
     color: var(--text) !important;
 }
 
 .stTextArea textarea:focus,
 .stTextInput input:focus {
-    border-color: rgba(129, 140, 248, 0.7) !important;
+    border-color: rgba(45, 212, 191, 0.7) !important;
 }
 
 [data-testid="stFileUploaderDropzone"] {
-    background: rgba(15, 22, 40, 0.75);
-    border: 1.5px dashed rgba(129, 140, 248, 0.45);
+    background: rgba(9, 30, 35, 0.75);
+    border: 1.5px dashed rgba(45, 212, 191, 0.45);
     border-radius: 16px;
     padding: 18px;
 }
 
 [data-testid="stFileUploaderDropzone"]:hover {
-    border-color: rgba(168, 85, 247, 0.7);
+    border-color: rgba(251, 191, 36, 0.7);
+    background: rgba(14, 42, 46, 0.8);
 }
 
 [data-testid="stTabs"] [data-baseweb="tab-list"] {
     gap: 6px;
-    background: rgba(15, 22, 40, 0.7);
+    background: rgba(9, 30, 35, 0.7);
     padding: 5px;
     border-radius: 999px;
     border: 1px solid var(--border);
@@ -537,7 +541,7 @@ section[data-testid="stSidebar"] .block-container {
 }
 
 [data-testid="stTabs"] button[aria-selected="true"] {
-    background: linear-gradient(100deg, rgba(99, 102, 241, 0.9), rgba(168, 85, 247, 0.9));
+    background: linear-gradient(100deg, rgba(20, 184, 166, 0.9), rgba(34, 211, 238, 0.9));
     color: #ffffff;
 }
 
@@ -549,11 +553,11 @@ section[data-testid="stSidebar"] .block-container {
 [data-testid="stExpander"] details {
     border-radius: 14px;
     border: 1px solid var(--border);
-    background: rgba(15, 22, 40, 0.45);
+    background: rgba(9, 30, 35, 0.45);
 }
 
 [data-testid="stMetric"] {
-    background: rgba(17, 24, 39, 0.6);
+    background: rgba(12, 33, 39, 0.6);
     border: 1px solid var(--border);
     border-radius: 16px;
     padding: 14px 16px;
@@ -564,7 +568,7 @@ section[data-testid="stSidebar"] .block-container {
 }
 
 hr {
-    border-color: rgba(148, 163, 184, 0.12);
+    border-color: rgba(140, 180, 176, 0.12);
 }
 
 [data-testid="stSidebar"] .stButton > button {
@@ -645,7 +649,7 @@ def score_color(score):
     if score >= 80:
         return "#34d399"
     if score >= 60:
-        return "#818cf8"
+        return "#5eead4"
     if score >= 40:
         return "#fbbf24"
 
@@ -657,7 +661,7 @@ def tone_for(score):
     if score >= 80:
         return "Excellent", "#34d399", "rgba(52, 211, 153, 0.12)"
     if score >= 65:
-        return "Strong", "#a5b4fc", "rgba(129, 140, 248, 0.14)"
+        return "Strong", "#7dd3fc", "rgba(45, 212, 191, 0.14)"
     if score >= 45:
         return "Developing", "#fbbf24", "rgba(251, 191, 36, 0.12)"
 
@@ -779,7 +783,7 @@ def ring_html(score):
         f"</div></div>"
         f'<div><span class="verdict" style="color:{text_color};'
         f'background:{text_color}1f;border:1px solid {text_color}44">{esc(label)}</span>'
-        f'<div style="color:#cbd5e1;font-size:0.9rem;line-height:1.6">'
+        f'<div style="color:#c6dedb;font-size:0.9rem;line-height:1.6">'
         f"AI evaluation of your last answer</div></div>"
         f"</div>"
     )
@@ -794,14 +798,14 @@ def timer_html(seconds, index):
     <div id="wrap" data-q="{index}" style="
         display:flex;align-items:center;justify-content:space-between;
         gap:16px;padding:12px 18px;border-radius:14px;
-        background:rgba(15,22,40,.72);border:1px solid rgba(148,163,184,.18);
-        font-family:Inter,system-ui,sans-serif;color:#cbd5e1;font-size:.84rem;">
+        background:rgba(9,30,35,.72);border:1px solid rgba(140,180,176,.18);
+        font-family:Inter,system-ui,sans-serif;color:#c6dedb;font-size:.84rem;">
         <div style="display:flex;align-items:center;gap:10px">
-            <span style="width:8px;height:8px;border-radius:50%;background:#818cf8;
-                box-shadow:0 0 10px #818cf8"></span>
+            <span style="width:8px;height:8px;border-radius:50%;background:#5eead4;
+                box-shadow:0 0 10px #5eead4"></span>
             Suggested answer time
         </div>
-        <strong id="clock" style="font-size:1.15rem;color:#e5e7eb;
+        <strong id="clock" style="font-size:1.15rem;color:#e8f3f0;
             font-variant-numeric:tabular-nums;letter-spacing:.04em">--:--</strong>
     </div>
     <script>
@@ -1045,7 +1049,7 @@ with st.sidebar:
         on_click=reset_session,
     )
 
-    st.caption("Built with Streamlit · Chroma · Groq · Whisper")
+    st.caption("Built with Streamlit · Keyword RAG · Groq · Whisper")
 
 
 # =========================================================
@@ -1108,7 +1112,7 @@ if not get_api_key():
         '<div class="glass" style="border-color:rgba(251,191,36,.35);'
         'background:rgba(251,191,36,.07);margin-bottom:1.2rem">'
         '<strong>Add a Groq API key to unlock scoring.</strong>'
-        '<div style="color:#cbd5e1;font-size:.9rem;line-height:1.6;margin-top:6px">'
+        '<div style="color:#c6dedb;font-size:.9rem;line-height:1.6;margin-top:6px">'
         "Question generation and resume analysis work now. Answer evaluation, "
         "model answers and voice transcription need the key — paste it in the "
         "sidebar under <em>API key</em>.</div>"
@@ -1210,11 +1214,11 @@ if not st.session_state.profile_ready:
             st.markdown(
                 f'<div class="glass" style="padding:14px 16px;margin-bottom:10px;'
                 f'display:flex;gap:12px;align-items:flex-start">'
-                f'<div style="color:#a5b4fc;font-family:Sora;font-weight:700;'
+                f'<div style="color:#7dd3fc;font-family:Sora;font-weight:700;'
                 f'font-size:.85rem">{number}</div>'
                 f'<div><div style="font-weight:600;font-size:.9rem;margin-bottom:2px">'
                 f"{esc(title)}</div>"
-                f'<div style="color:#94a3b8;font-size:.82rem;line-height:1.5">'
+                f'<div style="color:#8fadaa;font-size:.82rem;line-height:1.5">'
                 f"{esc(text)}</div></div></div>",
                 unsafe_allow_html=True,
             )
@@ -1317,11 +1321,11 @@ if session_complete:
         f'<div class="glass" style="text-align:center;padding:36px 30px;'
         f'border-color:rgba(52,211,153,.32);'
         f'background:radial-gradient(600px 240px at 50% 0%,rgba(52,211,153,.14),'
-        f'rgba(17,24,39,.66));margin-bottom:1.2rem">'
+        f'rgba(12,33,39,.66));margin-bottom:1.2rem">'
         f'<div style="font-size:2rem;margin-bottom:10px">🏁</div>'
         f'<div style="font-family:Sora;font-size:1.6rem;font-weight:700;'
         f'margin-bottom:8px">Session complete</div>'
-        f'<div style="color:#cbd5e1;font-size:.95rem;line-height:1.7">'
+        f'<div style="color:#c6dedb;font-size:.95rem;line-height:1.7">'
         f"You answered {st.session_state.answered} questions with an average of "
         f"<strong style=\"color:{score_color(average_score or 0)}\">{average_score}/100</strong>.<br>"
         f"Strongest dimension: <strong>{esc(strongest)}</strong> · "
@@ -1617,7 +1621,7 @@ if st.session_state.current_question:
             st.markdown(
                 f'<div class="glass" style="margin-top:16px">'
                 f'<div class="stat-label" style="margin-bottom:8px">Coach feedback</div>'
-                f'<div style="line-height:1.75;color:#cbd5e1">'
+                f'<div style="line-height:1.75;color:#c6dedb">'
                 f'{esc(evaluation["feedback"])}</div></div>',
                 unsafe_allow_html=True,
             )
@@ -1695,7 +1699,7 @@ if st.session_state.history:
             bars.append(
                 f'<div style="display:flex;align-items:center;gap:12px;'
                 f'margin-bottom:10px">'
-                f'<div style="color:#94a3b8;font-size:.8rem;width:24px">Q{number}</div>'
+                f'<div style="color:#8fadaa;font-size:.8rem;width:24px">Q{number}</div>'
                 f'<div class="mini-bar" style="flex:1">'
                 f'<div style="height:100%;width:{score}%;border-radius:999px;'
                 f'background:linear-gradient(90deg,{color}88,{color})"></div></div>'
@@ -1718,7 +1722,7 @@ if st.session_state.history:
             f'<div class="glass">'
             f'<div class="stat-label" style="margin-bottom:12px">Dimension averages</div>'
             f"{meters_html(dimensions)}"
-            f'<div style="color:#94a3b8;font-size:.82rem;margin-top:12px">'
+            f'<div style="color:#8fadaa;font-size:.82rem;margin-top:12px">'
             f"Biggest growth area: <strong style=\"color:#fbbf24\">{esc(weakest)}</strong>"
             f"</div></div>",
             unsafe_allow_html=True,
