@@ -6,6 +6,10 @@ interviewer would ask.
 
 Built with Streamlit, a RAG question bank, GPT OSS 120B on Groq and Whisper.
 
+## Live demo
+
+<https://interview-gpt-d9kfzsgur2jav8uimkzkyz.streamlit.app>
+
 ## Features
 
 - **Resume intelligence** — reads PDF, DOCX and TXT, then extracts skills with
